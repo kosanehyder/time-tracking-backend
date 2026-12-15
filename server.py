@@ -17,8 +17,11 @@ Endpoints (JSON; all except /health and /api/login need
   POST /api/time/stop                  {entry_id?} closes open entry
   POST /api/time/manual                {started_at, ended_at|duration_seconds,
                                         project..., note} -> pending approval
-  POST /api/sync                       {events:[tracker events]}  (desktop app)
-  POST /api/screenshots                {image_url, taken_at, activity_percent}
+  POST /api/sync                       {events:[tracker events]}  (desktop app;
+                                        screenshot events may carry image_base64
+                                        JPEG <=~200KB, stored in DB, latest 200/user)
+  POST /api/screenshots                {image_url|image_base64, taken_at, ...}
+  GET  /api/screenshots?limit=12       (manager+ company, else own only)
   GET  /api/reports/hours?from=YYYY-MM-DD&to=YYYY-MM-DD&group=day|week&user_id=
   GET  /api/approvals                  (manager+) pending manual entries
   POST /api/approvals/<entry_id>       {decision: approved|rejected}
@@ -166,6 +169,15 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
 .pill.on{background:#12b981;box-shadow:0 0 0 3px rgba(18,185,129,.16)}
 .status-present{color:var(--accent-dark);font-weight:600;text-transform:capitalize}
 .footer-note{color:var(--dim);font-size:12.5px;margin-top:6px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.shot{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#f8fafc}
+.shot img{width:100%;height:140px;object-fit:cover;display:block;cursor:pointer;background:#e2e8f0}
+.shot.blurred img{filter:blur(10px)}
+.shot .meta{padding:9px 11px;font-size:12.5px;color:var(--dim);line-height:1.45}
+.shot .meta b{color:var(--text);font-size:13px}
+.shots-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.shots-head label{display:flex;align-items:center;gap:7px;margin:0;cursor:pointer}
+.shots-head input[type=checkbox]{width:auto;min-height:0}
 @media(max-width:860px){
   aside.sidebar{display:none}
   .mobile-nav{display:flex}
@@ -205,6 +217,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#attendanceSection"><span class="ico">✓</span> Attendance</a>
         <a href="#reportSection"><span class="ico">▥</span> Hours Report</a>
         <a href="#approvalsCard"><span class="ico">☑</span> Approvals</a>
+        <a href="#screenshotsSection"><span class="ico">▣</span> Screenshots</a>
         <a href="#employeesSection"><span class="ico">◉</span> Employees</a>
         <a href="#projectsSection"><span class="ico">▤</span> Projects</a>
       </nav>
@@ -234,6 +247,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#reportSection">Report</a>
         <a href="#employeesSection">Employees</a>
         <a href="#projectsSection">Projects</a>
+        <a href="#screenshotsSection">Screenshots</a>
       </nav>
 
       <div class="kpis">
@@ -333,6 +347,17 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         </div>
       </div>
 
+      <div class="card" id="screenshotsSection">
+        <div class="shots-head">
+          <div>
+            <h2>Screenshots</h2>
+            <div class="card-sub" style="margin-bottom:0">Desktop tracker se aayi taaza screenshots (tasveer par click = bari)</div>
+          </div>
+          <label><input type="checkbox" id="shotBlurToggle" checked> Blur rakho (privacy)</label>
+        </div>
+        <div id="screenshotsGrid" class="muted" style="margin-top:14px">Load ho raha hai...</div>
+      </div>
+
       <p class="footer-note">DM Time Tracking — data asal database (Neon) se aa raha hai.
       Free server so jata hai, pehli request slow ho sakti hai.</p>
     </main>
@@ -415,6 +440,7 @@ function logout(){
 
 function loadAll(){
   loadEmployees(); loadProjects(); loadReport(); loadApprovals(); loadAttendance();
+  loadScreenshots();
 }
 
 function loadEmployees(){
@@ -553,6 +579,50 @@ function loadAttendance(){
     $('attendanceList').innerHTML = html + '</table>';
   });
 }
+
+var shotsCache = {};
+function loadScreenshots(){
+  return api('/api/screenshots?limit=12').then(function(r){
+    var box = $('screenshotsGrid');
+    if(!r.ok){ box.textContent = 'Screenshots load nahi hue.'; return; }
+    var rows = r.data.screenshots || [];
+    if(!rows.length){
+      box.innerHTML = 'Abhi koi screenshot nahi aaya. Desktop tracker mein ' +
+        'Settings se screenshots ON kar ke timer chalao, phir yahan nazar aayega.';
+      return;
+    }
+    shotsCache = {};
+    var blur = $('shotBlurToggle').checked;
+    box.className = 'shots';
+    box.innerHTML = rows.map(function(s){
+      shotsCache[s.id] = s;
+      var img = s.image_base64
+        ? '<img data-shot="' + s.id + '" alt="screenshot" src="data:image/jpeg;base64,' + s.image_base64 + '">'
+        : '<img alt="screenshot (tasveer nahi, sirf record)">';
+      var when = String(s.taken_at || '').slice(0, 10) + ' ' + fmtTime(s.taken_at);
+      var act = (s.activity_percent == null) ? '' : ' • Activity ' + s.activity_percent + '%';
+      var proj = s.project ? '<br>' + esc(s.project) + (s.task ? ' / ' + esc(s.task) : '') : '';
+      return '<div class="shot' + (blur ? ' blurred' : '') + '">' + img +
+        '<div class="meta"><b>' + esc(s.name || ('User ' + s.user_id)) + '</b><br>' +
+        esc(when) + act + proj + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-shot]'), function(im){
+      im.onclick = function(){
+        var s = shotsCache[im.getAttribute('data-shot')];
+        if(!s || !s.image_base64) return;
+        var bin = atob(s.image_base64), bytes = new Uint8Array(bin.length);
+        for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        window.open(URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'})), '_blank');
+      };
+    });
+  }).catch(function(){ $('screenshotsGrid').textContent = 'Screenshots load nahi hue.'; });
+}
+$('shotBlurToggle').onchange = function(){
+  var blur = $('shotBlurToggle').checked;
+  Array.prototype.forEach.call(document.querySelectorAll('.shot'), function(el){
+    el.classList.toggle('blurred', blur);
+  });
+};
 
 /* Timer */
 var timerInt = null;
@@ -800,6 +870,72 @@ def jsonable(obj):
     return str(obj)
 
 
+# ---------- screenshot images (stored in DB, no extra service) ----------
+# Tracker sends a small JPEG as base64 (~<=200KB). Neon free tier is 1GB,
+# so cap each image and keep only the latest SHOTS_KEEP_PER_USER per user.
+MAX_IMAGE_B64_CHARS = 300000          # ~225KB decoded
+SHOTS_KEEP_PER_USER = 200
+_shot_schema_ready = False
+
+
+def ensure_screenshot_schema(db):
+    """Self-migration: add image columns if missing (no manual step)."""
+    global _shot_schema_ready
+    if _shot_schema_ready:
+        return
+    for col, ddl in (
+            ("image_data", "TEXT"),
+            ("blurred", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("project", "TEXT"),
+            ("task", "TEXT")):
+        db.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS %s %s"
+                   % (col, ddl))
+    _shot_schema_ready = True
+
+
+def clean_image_b64(value):
+    """Accept raw base64 or a data: URI; return clean base64 or None."""
+    if not value or not isinstance(value, str):
+        return None
+    s = value.strip()
+    if s.startswith("data:"):
+        s = s.split(",", 1)[-1]
+    s = "".join(s.split())
+    if not s or len(s) > MAX_IMAGE_B64_CHARS:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", s):
+        return None
+    return s
+
+
+def store_screenshot(db, user_id, ev):
+    """Insert one screenshot event (image optional); prune old ones."""
+    ensure_screenshot_schema(db)
+    image = clean_image_b64(ev.get("image_base64") or ev.get("image_data"))
+    activity = ev.get("activity_percent")
+    try:
+        activity = max(0, min(100, int(activity))) if activity is not None else None
+    except (TypeError, ValueError):
+        activity = None
+    row = db.query_one(
+        "INSERT INTO screenshots (user_id, time_entry_id, image_url,"
+        " activity_percent, taken_at, image_data, blurred, project, task)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (user_id, ev.get("time_entry_id"),
+         ev.get("image_url") or ev.get("file") or "",
+         activity,
+         services.parse_iso(ev.get("taken_at")) or datetime.now(timezone.utc),
+         image, bool(ev.get("blurred")),
+         (ev.get("project") or None), (ev.get("task") or None)))
+    # Free-tier guard: keep only the latest N screenshots per employee.
+    db.execute(
+        "DELETE FROM screenshots WHERE user_id=%s AND id NOT IN"
+        " (SELECT id FROM screenshots WHERE user_id=%s"
+        "  ORDER BY taken_at DESC, id DESC LIMIT %s)",
+        (user_id, user_id, SHOTS_KEEP_PER_USER))
+    return row["id"] if row else None
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1006,21 +1142,50 @@ class Handler(BaseHTTPRequestHandler):
                                         "approval_status": "pending"})
 
             if path == "/api/sync" and method == "POST":
-                counts = services.sync_events(db, uid, cid, body.get("events", []))
+                events = [e for e in (body.get("events", []) or [])
+                          if isinstance(e, dict)]
+                shots = [e for e in events if e.get("type") == "screenshot"]
+                rest = [e for e in events if e.get("type") != "screenshot"]
+                counts = services.sync_events(db, uid, cid, rest)
+                for ev in shots:
+                    try:
+                        store_screenshot(db, uid, ev)
+                        counts["screenshots"] += 1
+                    except Exception:
+                        counts["skipped"] += 1
                 return self._send(200, {"ok": True, "synced": counts})
 
             if path == "/api/screenshots" and method == "POST":
-                if not (body.get("image_url") or body.get("file")):
-                    return self._send(400, {"error": "image_url required"})
-                row = db.query_one(
-                    "INSERT INTO screenshots (user_id, time_entry_id, image_url,"
-                    " activity_percent, taken_at) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                    (uid, body.get("time_entry_id"),
-                     body.get("image_url") or body.get("file"),
-                     body.get("activity_percent"),
-                     services.parse_iso(body.get("taken_at"))
-                     or datetime.now(timezone.utc)))
-                return self._send(201, {"screenshot_id": row["id"]})
+                if not (body.get("image_url") or body.get("file")
+                        or body.get("image_base64")):
+                    return self._send(400, {"error": "image_url or image_base64 required"})
+                shot_id = store_screenshot(db, uid, body)
+                return self._send(201, {"screenshot_id": shot_id})
+
+            if path == "/api/screenshots" and method == "GET":
+                ensure_screenshot_schema(db)
+                try:
+                    limit = max(1, min(24, int(q.get("limit", 12))))
+                except ValueError:
+                    limit = 12
+                sql = ("SELECT s.id, s.user_id, u.name, s.taken_at,"
+                       " s.activity_percent, s.blurred, s.project, s.task,"
+                       " s.image_data AS image_base64"
+                       " FROM screenshots s JOIN users u ON u.id = s.user_id"
+                       " WHERE u.company_id=%s")
+                params = [cid]
+                if q.get("user_id"):
+                    if role not in MANAGER_ROLES and int(q["user_id"]) != uid:
+                        return self._send(403, {"error": "manager+ only for other users"})
+                    sql += " AND s.user_id=%s"
+                    params.append(int(q["user_id"]))
+                elif role not in MANAGER_ROLES:
+                    sql += " AND s.user_id=%s"
+                    params.append(uid)
+                sql += " ORDER BY s.taken_at DESC, s.id DESC LIMIT %s"
+                params.append(limit)
+                rows = db.query(sql, params)
+                return self._send(200, {"screenshots": rows})
 
             if path == "/api/reports/hours" and method == "GET":
                 today = date.today()
