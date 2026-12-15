@@ -40,185 +40,302 @@ MANAGER_ROLES = ("owner", "admin", "manager")
 ADMIN_ROLES = ("owner", "admin")
 
 DASHBOARD_HTML = r'''<!DOCTYPE html>
-<html lang="ur">
+<html lang="en" dir="ltr" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <title>DM Time Tracking Dashboard</title>
 <style>
-:root{--bg:#0f1b2d;--card:#16263d;--card2:#1b2f4a;--line:#2c425f;--text:#e8eef6;
---muted:#93a7bf;--teal:#14b8a6;--teal-d:#04211d;--red:#f87171;--amber:#fbbf24}
+:root{
+  --bg:#f3f6f8; --surface:#ffffff; --text:#16232e; --dim:#64748b;
+  --border:#e2e8f0; --accent:#0e9f8a; --accent-dark:#0b7c6c;
+  --navy:#0e2a3f; --navy-2:#123650; --red:#dc2626;
+  --radius:16px; --shadow:0 1px 2px rgba(14,42,63,.05),0 4px 16px rgba(14,42,63,.04);
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-background:linear-gradient(160deg,#0b1524,#0f1b2d 45%,#10283b);color:var(--text);min-height:100vh}
-a{color:var(--teal)}
-.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+html,body{direction:ltr;text-align:left}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+.hidden{display:none!important}
+.muted{color:var(--dim);font-size:13px}
+.num{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+#banner{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;
+  background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:10px;
+  padding:11px 18px;font-size:14px;box-shadow:0 8px 24px rgba(14,42,63,.14);max-width:92vw;text-align:center}
+#loginView{max-width:420px;margin:9vh auto 0;padding:0 16px}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  box-shadow:var(--shadow);padding:32px 30px}
 .logo{display:flex;align-items:center;gap:12px}
-.logo .mark{width:44px;height:44px;border-radius:12px;background:var(--teal);color:var(--teal-d);
-display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
-h1{font-size:22px;margin:0}
-.sub{color:var(--muted);font-size:13px;margin-top:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
-.card h2{font-size:16px;margin:0 0 12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.kpi .n{font-size:28px;font-weight:800;color:var(--teal)}
-.kpi .l{color:var(--muted);font-size:13px;margin-top:2px}
-label{display:block;margin:10px 0 4px;font-size:13px;color:var(--muted)}
-input,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);
-background:var(--bg);color:var(--text);font-size:14px}
+.logo .mark{width:46px;height:46px;border-radius:13px;background:linear-gradient(135deg,var(--accent),#12b981);
+  color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:0 0 auto}
+.logo h1{font-size:21px;margin:0;letter-spacing:-.01em}
+.logo .sub{color:var(--dim);font-size:13px;margin-top:2px}
+.shell{display:flex;min-height:100vh}
+aside.sidebar{position:sticky;top:0;height:100vh;width:240px;flex:0 0 240px;
+  background:linear-gradient(180deg,var(--navy),#0a1f30);color:#fff;
+  display:flex;flex-direction:column;padding:22px 14px}
+.sidebar .logo .mark{width:42px;height:42px;font-size:16px}
+.sidebar .logo h1{font-size:17px;color:#fff}
+.sidebar .logo .sub{color:#9db8cc;font-size:12px}
+nav.main{margin-top:30px;display:flex;flex-direction:column;gap:4px}
+nav.main a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
+  color:#c7d8e6;font-size:14px;font-weight:500}
+nav.main a:hover{background:rgba(255,255,255,.07);color:#fff}
+nav.main a.active{background:rgba(20,184,166,.18);color:#5eead4}
+nav.main .ico{width:18px;text-align:center;flex:0 0 18px;font-size:15px}
+.sidebar .spacer{flex:1}
+.user-card{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:11px 12px}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:0 0 auto}
+.user-card .who{font-size:13.5px;font-weight:600;line-height:1.25;word-break:break-word}
+.user-card .role{font-size:12px;color:#9db8cc;text-transform:capitalize}
+.sidebar .side-btns{display:flex;gap:8px;margin-top:10px}
+.sidebar .side-btns button{flex:1;margin:0;background:transparent;color:#c7d8e6;
+  border:1px solid rgba(255,255,255,.18);padding:8px 10px;font-size:13px}
+.sidebar .side-btns button:hover{background:rgba(255,255,255,.08);color:#fff}
+main.content{flex:1;min-width:0;padding:26px 28px 48px;max-width:1240px;margin:0 auto;width:100%}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin-bottom:20px}
+.topbar h2{font-size:24px;margin:0;letter-spacing:-.02em}
+.topbar .sub{color:var(--dim);font-size:13.5px;margin-top:3px}
+.mobile-nav{display:none;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.mobile-nav a{padding:7px 13px;border-radius:999px;border:1px solid var(--border);
+  background:var(--surface);color:var(--dim);font-size:13px;font-weight:500}
+.mobile-nav a.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
+.card h2{font-size:15px;font-weight:650;margin:0}
+.card .card-sub{color:var(--dim);font-size:12.5px;margin:3px 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:17px 18px}
+.kpi .l{color:var(--dim);font-size:12.5px;font-weight:550}
+.kpi .n{font-size:29px;font-weight:750;letter-spacing:-.02em;margin-top:5px;color:var(--text)}
+.kpi .n.teal{color:var(--accent-dark)}
+.kpi .hint{color:var(--dim);font-size:12px;margin-top:3px}
+.timer-card{background:linear-gradient(140deg,var(--navy),var(--navy-2));border:none;color:#fff}
+.timer-card h2{color:#fff}
+.timer-card .card-sub{color:#9db8cc}
+.timer-card label{color:#b9cfdf}
+.timer{font-size:44px;font-weight:800;letter-spacing:.01em;color:#fff;margin:4px 0 2px;line-height:1.1}
+.timer-state{color:#9db8cc;font-size:13px;display:flex;align-items:center;gap:7px}
+.timer-state .dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:0 0 auto}
+.timer-state.on .dot{background:#2dd4bf;box-shadow:0 0 0 4px rgba(45,212,191,.18)}
+.timer-card input,.timer-card select{background:rgba(255,255,255,.09);
+  border:1px solid rgba(255,255,255,.2);color:#fff}
+.timer-card select option{color:#16232e}
+.timer-card input::placeholder{color:#8fa9bd}
+label{display:block;margin:12px 0 5px;font-size:13px;font-weight:550;color:var(--dim)}
+input,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:#fff;color:var(--text);font-size:14px;min-height:40px}
+input:focus,select:focus{outline:2px solid rgba(14,159,138,.35);border-color:var(--accent)}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1;min-width:120px}
-button{padding:11px 16px;border:none;border-radius:8px;background:var(--teal);
-color:var(--teal-d);font-weight:700;font-size:14px;cursor:pointer;margin-top:14px}
-button:disabled{opacity:.55;cursor:wait}
-button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
-button.danger{background:var(--red);color:#2b0a0a}
-button.small{padding:6px 12px;margin-top:0;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;
-background:var(--card2);color:var(--teal);border:1px solid var(--line)}
-.badge.owner{color:var(--amber)} .badge.manager{color:#7dd3fc}
-.muted{color:var(--muted);font-size:13px}
+button{padding:11px 18px;border:none;border-radius:10px;background:var(--accent);
+  color:#fff;font-weight:650;font-size:14px;cursor:pointer;margin-top:16px;min-height:40px}
+button:hover{background:var(--accent-dark)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:#fff;color:var(--text);border:1px solid var(--border)}
+button.ghost:hover{background:#f1f5f9}
+button.danger{background:var(--red);color:#fff}
+button.danger:hover{background:#b91c1c}
+button.small{padding:7px 13px;margin-top:0;font-size:13px;min-height:32px}
 .msg{margin-top:12px;font-size:14px;white-space:pre-wrap}
-.msg.err{color:var(--red)} .msg.ok{color:var(--teal)}
-.bar{height:8px;border-radius:99px;background:var(--bg);overflow:hidden;min-width:90px}
-.bar i{display:block;height:100%;background:var(--teal);border-radius:99px}
-#banner{display:none;background:#3a2c07;border:1px solid var(--amber);color:#fde68a;
-border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:14px}
-#loginView{max-width:420px;margin:8vh auto 0}
-.timer{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--teal);margin:6px 0}
-.hidden{display:none!important}
-.pill{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);margin-right:6px}
-.pill.on{background:var(--teal)}
-@media(max-width:640px){.timer{font-size:32px}th:nth-child(2),td:nth-child(2){display:none}}
+.msg.err{color:var(--red)} .msg.ok{color:var(--accent-dark)}
+.timer-card .msg.ok{color:#5eead4} .timer-card .msg.err{color:#fca5a5}
+.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:420px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef2f6;vertical-align:middle;white-space:nowrap}
+th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+tbody tr:hover{background:#f8fafc}
+td .emp{display:flex;align-items:center;gap:10px}
+td .emp .avatar{width:30px;height:30px;font-size:12px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:650;
+  background:#f1f5f9;color:#475569;text-transform:capitalize}
+.badge.owner{background:#fef3c7;color:#92400e}
+.badge.admin{background:#ede9fe;color:#5b21b6}
+.badge.manager{background:#e0f2fe;color:#075985}
+.badge.employee{background:#ccfbf1;color:#115e59}
+.bar{height:8px;border-radius:99px;background:#e8eef3;overflow:hidden;min-width:110px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#12b981);border-radius:99px}
+.pill{display:inline-block;width:9px;height:9px;border-radius:50%;background:#cbd5e1;margin-right:8px;vertical-align:1px}
+.pill.on{background:#12b981;box-shadow:0 0 0 3px rgba(18,185,129,.16)}
+.status-present{color:var(--accent-dark);font-weight:600;text-transform:capitalize}
+.footer-note{color:var(--dim);font-size:12.5px;margin-top:6px}
+@media(max-width:860px){
+  aside.sidebar{display:none}
+  .mobile-nav{display:flex}
+  main.content{padding:18px 14px 40px}
+  .timer{font-size:36px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div id="banner">Server jaag raha hai... pehli dafa khulne mein takreeban 1 minute lag sakta hai, intezaar karein.</div>
+<div id="banner">Server jaag raha hai... pehli dafa khulne mein takreeban 1 minute lag sakta hai, intezaar karein.</div>
 
-  <!-- LOGIN -->
-  <div id="loginView" class="card hidden">
-    <div class="logo" style="margin-bottom:8px"><div class="mark">DM</div>
+<!-- LOGIN -->
+<div id="loginView" class="hidden">
+  <div class="login-card">
+    <div class="logo"><div class="mark">DM</div>
       <div><h1>DM Time Tracking</h1><div class="sub">Login karein apne account se</div></div></div>
-    <label>Email</label>
+    <label for="loginEmail">Email</label>
     <input id="loginEmail" type="email" autocomplete="username" placeholder="kosane.hyder@gmail.com">
-    <label>Password</label>
+    <label for="loginPassword">Password</label>
     <input id="loginPassword" type="password" autocomplete="current-password">
     <button id="loginBtn" style="width:100%">Login</button>
     <div id="loginMsg" class="msg"></div>
-    <p class="muted">Demo employees: ali@dm.demo / sara@dm.demo (password: demo1234)</p>
+    <p class="muted" style="margin-top:16px">Demo employees: ali@dm.demo / sara@dm.demo (password: demo1234)</p>
   </div>
+</div>
 
-  <!-- APP -->
-  <div id="appView" class="hidden">
-    <header>
+<!-- APP -->
+<div id="appView" class="hidden">
+  <div class="shell">
+    <aside class="sidebar">
       <div class="logo"><div class="mark">DM</div>
-        <div><h1>DM Time Tracking</h1><div class="sub" id="todayLine"></div></div></div>
-      <div class="row" style="flex:0 1 auto;align-items:center">
-        <span id="whoami" class="badge"></span>
-        <button class="ghost small" id="refreshBtn">Refresh</button>
-        <button class="ghost small" id="logoutBtn">Logout</button>
+        <div><h1>DM Time Tracking</h1><div class="sub">Employee time tracking</div></div></div>
+      <nav class="main" aria-label="Main">
+        <a href="#overview" class="active"><span class="ico">▦</span> Dashboard</a>
+        <a href="#timerSection"><span class="ico">◷</span> Mera Timer</a>
+        <a href="#attendanceSection"><span class="ico">✓</span> Attendance</a>
+        <a href="#reportSection"><span class="ico">▥</span> Hours Report</a>
+        <a href="#approvalsCard"><span class="ico">☑</span> Approvals</a>
+        <a href="#employeesSection"><span class="ico">◉</span> Employees</a>
+        <a href="#projectsSection"><span class="ico">▤</span> Projects</a>
+      </nav>
+      <div class="spacer"></div>
+      <div class="user-card">
+        <div class="avatar" id="whoAvatar">–</div>
+        <div><div class="who" id="whoami">—</div><div class="role" id="whoRole"></div></div>
       </div>
-    </header>
+      <div class="side-btns">
+        <button id="refreshBtn">Refresh</button>
+        <button id="logoutBtn">Logout</button>
+      </div>
+    </aside>
 
-    <div class="kpis">
-      <div class="kpi"><div class="n" id="kEmployees">–</div><div class="l">Employees</div></div>
-      <div class="kpi"><div class="n" id="kProjects">–</div><div class="l">Projects</div></div>
-      <div class="kpi"><div class="n" id="kToday">–</div><div class="l">Aaj ke hours (sab)</div></div>
-      <div class="kpi"><div class="n" id="kWeek">–</div><div class="l">Is haftay ke hours</div></div>
-      <div class="kpi"><div class="n" id="kPending">–</div><div class="l">Pending approvals</div></div>
-    </div>
-
-    <div class="grid">
-      <div class="card">
-        <h2>Mera Timer</h2>
-        <div class="timer" id="timerClock">00:00:00</div>
-        <div class="muted" id="timerState">Timer band hai</div>
-        <label>Project</label><select id="timerProject"></select>
-        <label>Task (optional)</label><input id="timerTask" placeholder="Masalan: Homepage design">
-        <div class="row">
-          <button id="timerStart">▶ Start</button>
-          <button id="timerStop" class="danger" disabled>■ Stop</button>
+    <main class="content" id="overview">
+      <div class="topbar">
+        <div>
+          <h2>Dashboard</h2>
+          <div class="sub" id="todayLine"></div>
         </div>
-        <div id="timerMsg" class="msg"></div>
       </div>
 
-      <div class="card">
-        <h2>Manual Time Entry</h2>
-        <label>Project</label><select id="manualProject"></select>
-        <div class="row">
-          <div><label>Tareekh</label><input id="manualDate" type="date"></div>
-          <div><label>Shuru</label><input id="manualStart" type="time" value="09:00"></div>
-          <div><label>Khatam</label><input id="manualEnd" type="time" value="17:00"></div>
-        </div>
-        <label>Note</label><input id="manualNote" placeholder="Kya kaam kiya?">
-        <button id="manualBtn">Entry bhejo (approval ke liye)</button>
-        <div id="manualMsg" class="msg"></div>
+      <nav class="mobile-nav" aria-label="Main">
+        <a href="#overview" class="active">Dashboard</a>
+        <a href="#timerSection">Timer</a>
+        <a href="#attendanceSection">Attendance</a>
+        <a href="#reportSection">Report</a>
+        <a href="#employeesSection">Employees</a>
+        <a href="#projectsSection">Projects</a>
+      </nav>
+
+      <div class="kpis">
+        <div class="kpi"><div class="l">Employees</div><div class="n" id="kEmployees">–</div><div class="hint">Team ke kul members</div></div>
+        <div class="kpi"><div class="l">Projects</div><div class="n" id="kProjects">–</div><div class="hint">Active projects</div></div>
+        <div class="kpi"><div class="l">Aaj ke Hours (sab)</div><div class="n teal num" id="kToday">–</div><div class="hint">Aaj approved time</div></div>
+        <div class="kpi"><div class="l">Is Haftay ke Hours</div><div class="n teal num" id="kWeek">–</div><div class="hint">Peer se aaj tak</div></div>
+        <div class="kpi"><div class="l">Pending Approvals</div><div class="n" id="kPending">–</div><div class="hint">Manual entries</div></div>
       </div>
 
-      <div class="card">
-        <h2>Aaj ki Attendance</h2>
-        <div id="attendanceList" class="muted">Load ho raha hai...</div>
-        <div class="row">
-          <button id="clockInBtn">Clock In</button>
-          <button id="clockOutBtn" class="ghost">Clock Out</button>
-        </div>
-        <div id="attMsg" class="msg"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Hours Report — aaj aur is haftay</h2>
-      <div id="reportTable" class="muted">Load ho raha hai...</div>
-    </div>
-
-    <div class="card hidden" id="approvalsCard">
-      <h2>Pending Approvals</h2>
-      <div id="approvalsList" class="muted">Load ho raha hai...</div>
-    </div>
-
-    <div class="grid">
-      <div class="card">
-        <h2>Employees</h2>
-        <div id="employeesTable" class="muted">Load ho raha hai...</div>
-        <div id="addUserBox" class="hidden">
-          <label>Naya employee — naam</label><input id="nuName">
+      <div class="grid">
+        <div class="card timer-card" id="timerSection">
+          <h2>Mera Timer</h2>
+          <div class="card-sub">Project chuno aur kaam shuru karo</div>
+          <div class="timer num" id="timerClock">00:00:00</div>
+          <div class="timer-state" id="timerState"><span class="dot"></span><span id="timerStateText">Timer band hai</span></div>
+          <label for="timerProject">Project</label><select id="timerProject"></select>
+          <label for="timerTask">Task (optional)</label><input id="timerTask" placeholder="Masalan: Homepage design">
           <div class="row">
-            <div><label>Email</label><input id="nuEmail" type="email"></div>
-            <div><label>Password</label><input id="nuPassword" type="text"></div>
-            <div><label>Role</label><select id="nuRole">
-              <option value="employee">Employee</option>
-              <option value="manager">Manager</option>
-              <option value="admin">Admin</option></select></div>
+            <button id="timerStart">▶ Start</button>
+            <button id="timerStop" class="danger" disabled>■ Stop</button>
           </div>
-          <button id="addUserBtn">Employee banao</button>
-          <div id="nuMsg" class="msg"></div>
+          <div id="timerMsg" class="msg"></div>
         </div>
-      </div>
 
-      <div class="card">
-        <h2>Projects</h2>
-        <div id="projectsList" class="muted">Load ho raha hai...</div>
-        <div id="addProjectBox" class="hidden">
+        <div class="card">
+          <h2>Manual Time Entry</h2>
+          <div class="card-sub">Purana kaam baad mein darj karein — manager approve karega</div>
+          <label for="manualProject">Project</label><select id="manualProject"></select>
           <div class="row">
-            <div><label>Naya project</label><input id="npName" placeholder="Project ka naam"></div>
-            <div><label>Client</label><input id="npClient" placeholder="Client ka naam"></div>
+            <div><label for="manualDate">Tareekh</label><input id="manualDate" type="date"></div>
+            <div><label for="manualStart">Shuru</label><input id="manualStart" type="time" value="09:00"></div>
+            <div><label for="manualEnd">Khatam</label><input id="manualEnd" type="time" value="17:00"></div>
           </div>
-          <button id="addProjectBtn">Project banao</button>
-          <div id="npMsg" class="msg"></div>
+          <label for="manualNote">Note</label><input id="manualNote" placeholder="Kya kaam kiya?">
+          <button id="manualBtn">Entry bhejo (approval ke liye)</button>
+          <div id="manualMsg" class="msg"></div>
         </div>
-        <div id="tasksBox"></div>
-      </div>
-    </div>
 
-    <p class="muted">DM Time Tracking — data asal database (Neon) se aa raha hai.
-    Free server so jata hai, pehli request slow ho sakti hai.</p>
+        <div class="card" id="attendanceSection">
+          <h2>Aaj ki Attendance</h2>
+          <div class="card-sub">Kaun clock-in hai, kaun nahi</div>
+          <div id="attendanceList" class="muted">Load ho raha hai...</div>
+          <div class="row">
+            <button id="clockInBtn">Clock In</button>
+            <button id="clockOutBtn" class="ghost">Clock Out</button>
+          </div>
+          <div id="attMsg" class="msg"></div>
+        </div>
+      </div>
+
+      <div class="card" id="reportSection">
+        <h2>Hours Report — Aaj aur Is Haftay</h2>
+        <div class="card-sub">Har employee ke approved hours</div>
+        <div id="reportTable" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card hidden" id="approvalsCard">
+        <h2>Pending Approvals</h2>
+        <div class="card-sub">Manual time entries jin ka faisla baaki hai</div>
+        <div id="approvalsList" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="grid">
+        <div class="card" id="employeesSection">
+          <h2>Employees</h2>
+          <div class="card-sub">Team ke tamam members</div>
+          <div id="employeesTable" class="muted">Load ho raha hai...</div>
+          <div id="addUserBox" class="hidden">
+            <label for="nuName">Naya employee — naam</label><input id="nuName">
+            <div class="row">
+              <div><label for="nuEmail">Email</label><input id="nuEmail" type="email"></div>
+              <div><label for="nuPassword">Password</label><input id="nuPassword" type="text"></div>
+              <div><label for="nuRole">Role</label><select id="nuRole">
+                <option value="employee">Employee</option>
+                <option value="manager">Manager</option>
+                <option value="admin">Admin</option></select></div>
+            </div>
+            <button id="addUserBtn">Employee banao</button>
+            <div id="nuMsg" class="msg"></div>
+          </div>
+        </div>
+
+        <div class="card" id="projectsSection">
+          <h2>Projects</h2>
+          <div class="card-sub">Projects aur un ke tasks</div>
+          <div id="projectsList" class="muted">Load ho raha hai...</div>
+          <div id="addProjectBox" class="hidden">
+            <div class="row">
+              <div><label for="npName">Naya project</label><input id="npName" placeholder="Project ka naam"></div>
+              <div><label for="npClient">Client</label><input id="npClient" placeholder="Client ka naam"></div>
+            </div>
+            <button id="addProjectBtn">Project banao</button>
+            <div id="npMsg" class="msg"></div>
+          </div>
+          <div id="tasksBox"></div>
+        </div>
+      </div>
+
+      <p class="footer-note">DM Time Tracking — data asal database (Neon) se aa raha hai.
+      Free server so jata hai, pehli request slow ho sakti hai.</p>
+    </main>
   </div>
 </div>
 
@@ -234,7 +351,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function pad(n){ return (n < 10 ? '0' : '') + n; }
 function isoDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
-function fmtHours(sec){ return (Math.round(sec/360) / 10).toFixed(1) + ' h'; }
+function fmtHours(sec){ return (Math.round(sec/360) / 10).toFixed(1) + 'h'; }
 function fmtTime(iso){
   if(!iso) return '—';
   var d = new Date(iso);
@@ -275,7 +392,8 @@ function showApp(){
   var days = ['Itwaar','Peer','Mangal','Budh','Jumerat','Jumma','Hafta'];
   var now = new Date();
   $('todayLine').textContent = days[now.getDay()] + ', ' + isoDate(now) + ' — asal data live hai';
-  if(me) $('whoami').textContent = me.name + ' (' + me.role + ')';
+  if(me){ $('whoami').textContent = me.name; $('whoRole').textContent = me.role;
+    $('whoAvatar').textContent = me.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase(); }
   $('manualDate').value = isoDate(now);
   var manager = me && ['owner','admin','manager'].indexOf(me.role) >= 0;
   var admin = me && ['owner','admin'].indexOf(me.role) >= 0;
@@ -306,7 +424,9 @@ function loadEmployees(){
     $('kEmployees').textContent = rows.length;
     var html = '<table><tr><th>Naam</th><th>Email</th><th>Role</th></tr>';
     rows.forEach(function(u){
-      html += '<tr><td>' + esc(u.name) + '</td><td>' + esc(u.email) +
+      html += '<tr><td><span class="emp"><span class="avatar">' +
+        esc(u.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase()) +
+        '</span>' + esc(u.name) + '</span></td><td>' + esc(u.email) +
         '</td><td><span class="badge ' + esc(u.role) + '">' + esc(u.role) + '</span></td></tr>';
     });
     $('employeesTable').innerHTML = html + '</table>';
@@ -428,7 +548,7 @@ function loadAttendance(){
     rows.forEach(function(a){
       html += '<tr><td><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
         '"></span>' + esc(a.name || ('User ' + a.user_id)) + '</td><td>' + fmtTime(a.clock_in) +
-        '</td><td>' + fmtTime(a.clock_out) + '</td><td>' + esc(a.status) + '</td></tr>';
+        '</td><td>' + fmtTime(a.clock_out) + '</td><td><span class="status-' + esc(a.status) + '">' + esc(a.status) + '</span></td></tr>';
     });
     $('attendanceList').innerHTML = html + '</table>';
   });
@@ -447,7 +567,8 @@ function tick(){
 function setTimerUI(running){
   $('timerStart').disabled = running;
   $('timerStop').disabled = !running;
-  $('timerState').textContent = running ? 'Timer chal raha hai...' : 'Timer band hai';
+  $('timerStateText').textContent = running ? 'Timer chal raha hai...' : 'Timer band hai';
+  $('timerState').classList.toggle('on', running);
   clearInterval(timerInt);
   if(running){ tick(); timerInt = setInterval(tick, 1000); }
   else $('timerClock').textContent = '00:00:00';
@@ -566,17 +687,22 @@ if(token && me){
 </html>
 '''
 
-DEMO_HTML = """<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8">
+DEMO_HTML = """<!DOCTYPE html><html lang="en" dir="ltr" translate="no"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <title>DM Demo Data</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1b2d;color:#e8eef6;
-display:flex;justify-content:center;padding:24px}.card{background:#16263d;
-padding:24px;border-radius:14px;max-width:520px;width:100%}
-label{display:block;margin:12px 0 4px;font-size:14px}
-input{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;
-border:1px solid #2c425f;background:#0f1b2d;color:#e8eef6}
-button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:8px;
-background:#14b8a6;color:#04211d;font-weight:700;font-size:16px;cursor:pointer}
+<style>html,body{direction:ltr;text-align:left}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:#f3f6f8;color:#16232e;
+display:flex;justify-content:center;padding:24px;margin:0}.card{background:#ffffff;
+border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(14,42,63,.05),0 4px 16px rgba(14,42,63,.04);
+padding:28px;border-radius:16px;max-width:520px;width:100%}
+h2{margin:0 0 8px;font-size:20px}
+label{display:block;margin:12px 0 5px;font-size:13px;font-weight:550;color:#64748b}
+input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;
+border:1px solid #e2e8f0;background:#fff;color:#16232e;font-size:14px}
+button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:10px;
+background:#0e9f8a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+button:hover{background:#0b7c6c}
 #msg{margin-top:14px;white-space:pre-wrap;font-size:14px}</style></head>
 <body><div class="card"><h2>DM — Dummy Employees + Demo Data</h2>
 <p>Apna owner login likho. 5 dummy employees, 2 projects aur aaj ke
@@ -613,17 +739,22 @@ msg.textContent=out+'\\nHo gaya! Dummy employees ka password: demo1234';
 };
 </script></body></html>"""
 
-SETUP_HTML = """<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8">
+SETUP_HTML = """<!DOCTYPE html><html lang="en" dir="ltr" translate="no"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <title>DM Owner Setup</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1b2d;color:#e8eef6;
-display:flex;justify-content:center;padding:24px} .card{background:#16263d;
-padding:24px;border-radius:14px;max-width:420px;width:100%}
-label{display:block;margin:12px 0 4px;font-size:14px}
-input{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;
-border:1px solid #2c425f;background:#0f1b2d;color:#e8eef6}
-button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:8px;
-background:#14b8a6;color:#04211d;font-weight:700;font-size:16px;cursor:pointer}
+<style>html,body{direction:ltr;text-align:left}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:#f3f6f8;color:#16232e;
+display:flex;justify-content:center;padding:24px;margin:0}.card{background:#ffffff;
+border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(14,42,63,.05),0 4px 16px rgba(14,42,63,.04);
+padding:28px;border-radius:16px;max-width:420px;width:100%}
+h2{margin:0 0 8px;font-size:20px}
+label{display:block;margin:12px 0 5px;font-size:13px;font-weight:550;color:#64748b}
+input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;
+border:1px solid #e2e8f0;background:#fff;color:#16232e;font-size:14px}
+button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:10px;
+background:#0e9f8a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+button:hover{background:#0b7c6c}
 #msg{margin-top:14px}</style></head><body><div class="card">
 <h2>DM — Owner Account Setup</h2>
 <p>Apna password likho, account ban jayega.</p>
