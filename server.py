@@ -27,6 +27,11 @@ Endpoints (JSON; all except /health and /api/login need
   POST /api/approvals/<entry_id>       {decision: approved|rejected}
   POST /api/attendance/clock-in        POST /api/attendance/clock-out
   GET  /api/attendance?date=YYYY-MM-DD
+  GET  /api/payroll/rates              (owner/admin) hourly rates + currency
+  POST /api/payroll/rates              (owner/admin) {rates:[{user_id,
+                                        hourly_rate, currency}]} or single rate
+  GET  /api/payroll?from=YYYY-MM-DD&to=YYYY-MM-DD
+                                        (owner/admin) approved hours x rate
 """
 import json
 import os
@@ -150,7 +155,15 @@ button.small{padding:7px 13px;margin-top:0;font-size:13px;min-height:32px}
 .msg{margin-top:12px;font-size:14px;white-space:pre-wrap}
 .msg.err{color:var(--red)} .msg.ok{color:var(--accent-dark)}
 .timer-card .msg.ok{color:#5eead4} .timer-card .msg.err{color:#fca5a5}
-.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList{overflow-x:auto}
+.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList,#payrollRatesTable,#payrollReportTable{overflow-x:auto}
+.payroll-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
+.payroll-controls>div{flex:1;min-width:150px}
+.payroll-controls label{margin-top:0}
+.payroll-controls button{margin-top:0}
+td input.rate-input{width:120px;min-height:36px;padding:7px 10px}
+td input.currency-input{width:76px;min-height:36px;padding:7px 10px;text-transform:uppercase}
+tr.total-row td{font-weight:750;background:#f0fdfa;border-top:2px solid var(--border)}
+.amount{font-weight:700;color:var(--accent-dark)}
 table{width:100%;border-collapse:collapse;font-size:14px;min-width:420px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef2f6;vertical-align:middle;white-space:nowrap}
 th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
@@ -220,6 +233,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#screenshotsSection"><span class="ico">▣</span> Screenshots</a>
         <a href="#employeesSection"><span class="ico">◉</span> Employees</a>
         <a href="#projectsSection"><span class="ico">▤</span> Projects</a>
+        <a href="#payrollSection" id="payrollNav" class="hidden"><span class="ico">₨</span> Payroll</a>
       </nav>
       <div class="spacer"></div>
       <div class="user-card">
@@ -248,6 +262,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#employeesSection">Employees</a>
         <a href="#projectsSection">Projects</a>
         <a href="#screenshotsSection">Screenshots</a>
+        <a href="#payrollSection" id="payrollNavMobile" class="hidden">Payroll</a>
       </nav>
 
       <div class="kpis">
@@ -347,6 +362,32 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         </div>
       </div>
 
+      <div class="card hidden" id="payrollSection">
+        <h2>Payroll</h2>
+        <div class="card-sub">Sirf owner/admin ke liye — approved hours x hourly rate = banti hui raqam</div>
+
+        <h2 style="margin-top:6px">Hourly Rates</h2>
+        <div class="card-sub">Har employee ka rate set karo, phir Save dabao. Currency default PKR hai.</div>
+        <div id="payrollRatesTable" class="muted">Load ho raha hai...</div>
+        <div class="row">
+          <button id="payrollSaveRatesBtn">Rates save karo</button>
+          <button id="payrollDummyRatesBtn" class="ghost">Dummy rates bhar do</button>
+        </div>
+        <div id="payrollRatesMsg" class="msg"></div>
+
+        <h2 style="margin-top:24px">Payroll Report</h2>
+        <div class="card-sub">Mahina chuno ya apni date range do — sirf approved time ginna jayega</div>
+        <div class="payroll-controls">
+          <div><label for="payrollMonth">Mahina</label><input id="payrollMonth" type="month"></div>
+          <div><label for="payrollFrom">From</label><input id="payrollFrom" type="date"></div>
+          <div><label for="payrollTo">To</label><input id="payrollTo" type="date"></div>
+          <button id="payrollReportBtn">Report chalao</button>
+          <button id="payrollCsvBtn" class="ghost">CSV download</button>
+        </div>
+        <div id="payrollReportTable" class="muted">Report load ho rahi hai...</div>
+        <div id="payrollMsg" class="msg"></div>
+      </div>
+
       <div class="card" id="screenshotsSection">
         <div class="shots-head">
           <div>
@@ -377,6 +418,12 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function pad(n){ return (n < 10 ? '0' : '') + n; }
 function isoDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 function fmtHours(sec){ return (Math.round(sec/360) / 10).toFixed(1) + 'h'; }
+function fmtMoney(amount, currency){
+  var n = Number(amount || 0);
+  return esc(currency || 'PKR') + ' ' + n.toLocaleString('en-PK',
+    {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function isAdmin(){ return !!(me && ['owner','admin'].indexOf(me.role) >= 0); }
 function fmtTime(iso){
   if(!iso) return '—';
   var d = new Date(iso);
@@ -425,6 +472,9 @@ function showApp(){
   $('approvalsCard').classList.toggle('hidden', !manager);
   $('addProjectBox').classList.toggle('hidden', !manager);
   $('addUserBox').classList.toggle('hidden', !admin);
+  $('payrollSection').classList.toggle('hidden', !admin);
+  $('payrollNav').classList.toggle('hidden', !admin);
+  $('payrollNavMobile').classList.toggle('hidden', !admin);
   restoreTimer();
   loadAll();
 }
@@ -441,6 +491,7 @@ function logout(){
 function loadAll(){
   loadEmployees(); loadProjects(); loadReport(); loadApprovals(); loadAttendance();
   loadScreenshots();
+  if(isAdmin()) loadPayroll();
 }
 
 function loadEmployees(){
@@ -622,6 +673,165 @@ $('shotBlurToggle').onchange = function(){
   Array.prototype.forEach.call(document.querySelectorAll('.shot'), function(el){
     el.classList.toggle('blurred', blur);
   });
+};
+
+/* Payroll (owner/admin only) */
+var payrollRatesCache = [];
+var payrollReportCache = null;
+var DUMMY_RATES = {'ali@dm.demo':800, 'sara@dm.demo':600, 'bilal@dm.demo':650,
+                   'fatima@dm.demo':550, 'usman@dm.demo':500};
+
+function payrollDefaultDates(){
+  var now = new Date();
+  if(!$('payrollMonth').value)
+    $('payrollMonth').value = now.getFullYear() + '-' + pad(now.getMonth()+1);
+  if(!$('payrollFrom').value)
+    $('payrollFrom').value = isoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  if(!$('payrollTo').value) $('payrollTo').value = isoDate(now);
+}
+function loadPayroll(){
+  payrollDefaultDates();
+  return loadPayrollRates().then(loadPayrollReport);
+}
+function loadPayrollRates(){
+  return api('/api/payroll/rates').then(function(r){
+    var box = $('payrollRatesTable');
+    if(!r.ok){ box.textContent = 'Rates load nahi hue: ' + (r.data.error || r.status); return; }
+    payrollRatesCache = r.data.rates || [];
+    if(!payrollRatesCache.length){ box.textContent = 'Abhi koi employee nahi.'; return; }
+    var html = '<table><tr><th>Employee</th><th>Role</th><th>Hourly Rate</th><th>Currency</th></tr>';
+    payrollRatesCache.forEach(function(u){
+      html += '<tr><td><span class="emp"><span class="avatar">' +
+        esc(u.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase()) +
+        '</span>' + esc(u.name) + '</span><div class="muted">' + esc(u.email) + '</div></td>' +
+        '<td><span class="badge ' + esc(u.role) + '">' + esc(u.role) + '</span></td>' +
+        '<td><input class="rate-input" type="number" min="0" step="0.01" data-rate-user="' + u.user_id +
+        '" value="' + esc(u.hourly_rate == null ? 0 : u.hourly_rate) + '"></td>' +
+        '<td><input class="currency-input" type="text" maxlength="3" data-currency-user="' + u.user_id +
+        '" value="' + esc(u.currency || 'PKR') + '"></td></tr>';
+    });
+    box.innerHTML = html + '</table>';
+  }).catch(function(){ $('payrollRatesTable').textContent = 'Rates load nahi hue.'; });
+}
+function collectPayrollRates(){
+  return payrollRatesCache.map(function(u){
+    var rateEl = document.querySelector('[data-rate-user="' + u.user_id + '"]');
+    var curEl = document.querySelector('[data-currency-user="' + u.user_id + '"]');
+    return {user_id: u.user_id,
+            hourly_rate: rateEl ? parseFloat(rateEl.value || '0') : 0,
+            currency: curEl ? (curEl.value.trim().toUpperCase() || 'PKR') : 'PKR'};
+  });
+}
+function savePayrollRates(){
+  var rates = collectPayrollRates();
+  for(var i = 0; i < rates.length; i++){
+    if(isNaN(rates[i].hourly_rate) || rates[i].hourly_rate < 0){
+      setMsg('payrollRatesMsg', 'Rate sahi likho — negative nahi ho sakta.', false);
+      return Promise.resolve();
+    }
+    if(!/^[A-Z]{3}$/.test(rates[i].currency)){
+      setMsg('payrollRatesMsg', 'Currency 3 harf ki likho, masalan PKR ya USD.', false);
+      return Promise.resolve();
+    }
+  }
+  $('payrollSaveRatesBtn').disabled = true;
+  setMsg('payrollRatesMsg', 'Rates save ho rahe hain...', true);
+  return api('/api/payroll/rates', {method:'POST', body:{rates:rates}}).then(function(r){
+    $('payrollSaveRatesBtn').disabled = false;
+    if(!r.ok){ setMsg('payrollRatesMsg', 'Masla: ' + (r.data.error || r.status), false); return; }
+    setMsg('payrollRatesMsg', 'Rates save ho gaye. Report taaza kar di hai.', true);
+    return loadPayrollRates().then(loadPayrollReport);
+  }).catch(function(){
+    $('payrollSaveRatesBtn').disabled = false;
+    setMsg('payrollRatesMsg', 'Server tak nahi pahuncha, dobara try karo.', false);
+  });
+}
+function loadPayrollReport(){
+  payrollDefaultDates();
+  var from = $('payrollFrom').value, to = $('payrollTo').value;
+  if(!from || !to || to < from){
+    setMsg('payrollMsg', 'Date range sahi chuno — To, From se pehle nahi ho sakta.', false);
+    return Promise.resolve();
+  }
+  setMsg('payrollMsg', '', true);
+  return api('/api/payroll?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to))
+    .then(function(r){
+      var box = $('payrollReportTable');
+      if(!r.ok){ box.textContent = 'Payroll report load nahi hui: ' + (r.data.error || r.status); return; }
+      payrollReportCache = r.data;
+      var rows = r.data.rows || [];
+      if(!rows.length){ box.textContent = 'Is range mein koi employee nahi.'; return; }
+      var html = '<table><tr><th>Employee</th><th>Approved Hours</th><th>Rate</th><th>Banti Hui Raqam</th></tr>';
+      rows.forEach(function(u){
+        html += '<tr><td>' + esc(u.name) + '<div class="muted">' + esc(u.email) + '</div></td>' +
+          '<td class="num">' + Number(u.hours || 0).toFixed(2) + 'h</td>' +
+          '<td class="num">' + fmtMoney(u.hourly_rate, u.currency) + '/hour</td>' +
+          '<td class="num amount">' + fmtMoney(u.amount, u.currency) + '</td></tr>';
+      });
+      (r.data.totals || []).forEach(function(t){
+        html += '<tr class="total-row"><td>Total (' + esc(t.currency) + ')</td>' +
+          '<td class="num">' + Number(t.hours || 0).toFixed(2) + 'h</td><td></td>' +
+          '<td class="num">' + fmtMoney(t.amount, t.currency) + '</td></tr>';
+      });
+      box.innerHTML = html + '</table>' +
+        '<p class="muted" style="margin-top:10px">Range: ' + esc(r.data.from) + ' se ' +
+        esc(r.data.to) + ' tak. Rate 0 ho to raqam 0 aayegi — pehle rates set karo.</p>';
+    }).catch(function(){ $('payrollReportTable').textContent = 'Payroll report load nahi hui.'; });
+}
+function downloadPayrollCsv(){
+  if(!payrollReportCache || !(payrollReportCache.rows || []).length){
+    setMsg('payrollMsg', 'Pehle report chalao, phir CSV download karo.', false); return;
+  }
+  function cell(v){
+    var s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  var lines = [['Employee','Email','Role','From','To','Approved Hours','Hourly Rate','Currency','Amount'].join(',')];
+  payrollReportCache.rows.forEach(function(u){
+    lines.push([u.name, u.email, u.role, payrollReportCache.from, payrollReportCache.to,
+                Number(u.hours || 0).toFixed(2), Number(u.hourly_rate || 0).toFixed(2),
+                u.currency || 'PKR', Number(u.amount || 0).toFixed(2)].map(cell).join(','));
+  });
+  (payrollReportCache.totals || []).forEach(function(t){
+    lines.push(['TOTAL', '', '', payrollReportCache.from, payrollReportCache.to,
+                Number(t.hours || 0).toFixed(2), '', t.currency,
+                Number(t.amount || 0).toFixed(2)].map(cell).join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'payroll-' + payrollReportCache.from + '-to-' + payrollReportCache.to + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  setMsg('payrollMsg', 'CSV download ho gaya.', true);
+}
+$('payrollSaveRatesBtn').onclick = savePayrollRates;
+$('payrollDummyRatesBtn').onclick = function(){
+  var filled = 0;
+  payrollRatesCache.forEach(function(u){
+    var rate = DUMMY_RATES[String(u.email || '').toLowerCase()];
+    if(rate == null) return;
+    var rateEl = document.querySelector('[data-rate-user="' + u.user_id + '"]');
+    var curEl = document.querySelector('[data-currency-user="' + u.user_id + '"]');
+    if(rateEl){ rateEl.value = rate; filled++; }
+    if(curEl) curEl.value = 'PKR';
+  });
+  if(!filled){
+    setMsg('payrollRatesMsg', 'Dummy employees nahi mile — rates khud likh kar save karo.', false);
+    return;
+  }
+  setMsg('payrollRatesMsg', filled + ' dummy rates bhar diye, save kar raha hoon...', true);
+  savePayrollRates();
+};
+$('payrollReportBtn').onclick = loadPayrollReport;
+$('payrollCsvBtn').onclick = downloadPayrollCsv;
+$('payrollMonth').onchange = function(){
+  var v = $('payrollMonth').value;
+  if(!/^\d{4}-\d{2}$/.test(v)) return;
+  var y = parseInt(v.slice(0,4), 10), m = parseInt(v.slice(5,7), 10);
+  $('payrollFrom').value = isoDate(new Date(y, m - 1, 1));
+  $('payrollTo').value = isoDate(new Date(y, m, 0));
+  loadPayrollReport();
 };
 
 /* Timer */
@@ -936,6 +1146,103 @@ def store_screenshot(db, user_id, ev):
     return row["id"] if row else None
 
 
+# ---------- payroll (owner/admin only) ----------
+_payroll_schema_ready = False
+
+
+def ensure_payroll_schema(db):
+    """Self-migration: hourly_rate/currency columns if missing."""
+    global _payroll_schema_ready
+    if _payroll_schema_ready:
+        return
+    db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS hourly_rate"
+               " NUMERIC(10,2) DEFAULT 0")
+    db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS currency"
+               " TEXT NOT NULL DEFAULT 'PKR'")
+    _payroll_schema_ready = True
+
+
+def clean_rate(value):
+    """Hourly rate -> float >= 0 (max 1,000,000), or None if invalid."""
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return None
+    if rate < 0 or rate > 1000000:
+        return None
+    return round(rate, 2)
+
+
+def clean_currency(value):
+    """Currency label -> 3-letter uppercase code, default PKR, or None."""
+    if value is None or str(value).strip() == "":
+        return "PKR"
+    cur = str(value).strip().upper()
+    return cur if re.fullmatch(r"[A-Z]{3}", cur) else None
+
+
+def parse_payroll_range(q):
+    """?from&to -> (from_date, to_date) or (None, error_message).
+    Default: current month's 1st to today. Max range 366 days."""
+    today = date.today()
+    raw_from = q.get("from") or today.replace(day=1).isoformat()
+    raw_to = q.get("to") or today.isoformat()
+    try:
+        d_from = date.fromisoformat(raw_from)
+        d_to = date.fromisoformat(raw_to)
+    except ValueError:
+        return None, "from/to must be YYYY-MM-DD"
+    if d_to < d_from:
+        return None, "to must not be before from"
+    if (d_to - d_from).days > 366:
+        return None, "date range too large (max 366 days)"
+    return (d_from, d_to), None
+
+
+def payroll_report(db, company_id, d_from, d_to):
+    """Approved hours x hourly rate per employee + totals by currency."""
+    ensure_payroll_schema(db)
+    rows = db.query(
+        "SELECT u.id AS user_id, u.name, u.email, u.role,"
+        " COALESCE(u.hourly_rate, 0) AS hourly_rate,"
+        " COALESCE(u.currency, 'PKR') AS currency,"
+        " COALESCE(SUM(te.duration_seconds), 0) AS seconds,"
+        " COUNT(te.id) AS entries"
+        " FROM users u"
+        " LEFT JOIN time_entries te ON te.user_id = u.id"
+        "   AND te.approval_status = 'approved'"
+        "   AND te.duration_seconds IS NOT NULL"
+        "   AND te.started_at >= %s"
+        "   AND te.started_at < (%s::date + INTERVAL '1 day')"
+        " WHERE u.company_id = %s AND u.is_active = TRUE"
+        " GROUP BY u.id, u.name, u.email, u.role, u.hourly_rate, u.currency"
+        " ORDER BY u.name",
+        (d_from.isoformat(), d_to.isoformat(), company_id))
+    out, totals = [], {}
+    for r in rows:
+        seconds = int(float(r.get("seconds") or 0))
+        rate = float(r.get("hourly_rate") or 0)
+        currency = clean_currency(r.get("currency")) or "PKR"
+        hours = seconds / 3600.0
+        amount = round(hours * rate, 2)
+        out.append({
+            "user_id": r["user_id"], "name": r["name"], "email": r["email"],
+            "role": r["role"], "seconds": seconds,
+            "hours": round(hours, 2), "entries": int(r.get("entries") or 0),
+            "hourly_rate": round(rate, 2), "currency": currency,
+            "amount": amount})
+        t = totals.setdefault(currency, {"currency": currency, "seconds": 0,
+                                         "amount": 0.0})
+        t["seconds"] += seconds
+        t["amount"] = round(t["amount"] + amount, 2)
+    total_list = [{"currency": t["currency"], "seconds": t["seconds"],
+                   "hours": round(t["seconds"] / 3600.0, 2),
+                   "amount": t["amount"]}
+                  for t in sorted(totals.values(), key=lambda x: x["currency"])]
+    return {"from": d_from.isoformat(), "to": d_to.isoformat(),
+            "rows": out, "totals": total_list}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1032,9 +1339,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"user": row})
 
             if path == "/api/employees" and method == "GET":
-                if role in MANAGER_ROLES:
+                if role in ADMIN_ROLES:
+                    # Rates are payroll data: owner/admin only, never manager.
+                    ensure_payroll_schema(db)
                     rows = db.query(
-                        "SELECT id, name, email, role, hourly_rate, is_active"
+                        "SELECT id, name, email, role, hourly_rate, currency,"
+                        " is_active FROM users WHERE company_id=%s ORDER BY name",
+                        (cid,))
+                elif role in MANAGER_ROLES:
+                    rows = db.query(
+                        "SELECT id, name, email, role, is_active"
                         " FROM users WHERE company_id=%s ORDER BY name", (cid,))
                 else:
                     rows = db.query(
@@ -1046,12 +1360,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(403, {"error": "owner/admin only"})
                 if not body.get("email") or not body.get("password"):
                     return self._send(400, {"error": "email and password required"})
+                rate = clean_rate(body.get("hourly_rate", 0))
+                currency = clean_currency(body.get("currency"))
+                if rate is None or currency is None:
+                    return self._send(400, {"error": "invalid hourly_rate or currency"})
+                ensure_payroll_schema(db)
                 row = db.query_one(
                     "INSERT INTO users (company_id, name, email, password_hash, role,"
-                    " hourly_rate) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id, email, role",
+                    " hourly_rate, currency) VALUES (%s,%s,%s,%s,%s,%s,%s)"
+                    " RETURNING id, email, role",
                     (cid, body.get("name", ""), body["email"].lower(),
                      auth.hash_password(body["password"]),
-                     body.get("role", "employee"), body.get("hourly_rate", 0)))
+                     body.get("role", "employee"), rate, currency))
                 return self._send(201, {"user": row})
 
             if path == "/api/projects" and method == "GET":
@@ -1240,6 +1560,71 @@ class Handler(BaseHTTPRequestHandler):
                 if not rows:
                     return self._send(404, {"error": "entry not found"})
                 return self._send(200, {"entry": rows[0]})
+
+            if path == "/api/payroll/rates" and method == "GET":
+                if role not in ADMIN_ROLES:
+                    return self._send(403, {"error": "owner/admin only"})
+                ensure_payroll_schema(db)
+                rows = db.query(
+                    "SELECT id AS user_id, name, email, role,"
+                    " COALESCE(hourly_rate, 0) AS hourly_rate,"
+                    " COALESCE(currency, 'PKR') AS currency"
+                    " FROM users WHERE company_id=%s AND is_active=TRUE"
+                    " ORDER BY name", (cid,))
+                for r in rows:
+                    r["hourly_rate"] = round(float(r.get("hourly_rate") or 0), 2)
+                    r["currency"] = clean_currency(r.get("currency")) or "PKR"
+                return self._send(200, {"rates": rows})
+
+            if path == "/api/payroll/rates" and method == "POST":
+                if role not in ADMIN_ROLES:
+                    return self._send(403, {"error": "owner/admin only"})
+                items = body.get("rates")
+                if items is None and body.get("user_id") is not None:
+                    items = [body]
+                if not isinstance(items, list) or not items:
+                    return self._send(400, {"error": "rates list required"})
+                if len(items) > 200:
+                    return self._send(400, {"error": "too many rates (max 200)"})
+                cleaned = []
+                for item in items:
+                    if not isinstance(item, dict):
+                        return self._send(400, {"error": "each rate must be an object"})
+                    try:
+                        target_id = int(item.get("user_id"))
+                    except (TypeError, ValueError):
+                        return self._send(400, {"error": "user_id required"})
+                    rate = clean_rate(item.get("hourly_rate"))
+                    currency = clean_currency(item.get("currency"))
+                    if rate is None:
+                        return self._send(400, {"error": "invalid hourly_rate"})
+                    if currency is None:
+                        return self._send(400, {"error": "currency must be 3 letters, e.g. PKR"})
+                    cleaned.append((target_id, rate, currency))
+                ensure_payroll_schema(db)
+                updated = []
+                for target_id, rate, currency in cleaned:
+                    rows = db.execute(
+                        "UPDATE users SET hourly_rate=%s, currency=%s"
+                        " WHERE id=%s AND company_id=%s"
+                        " RETURNING id AS user_id, name, email, role,"
+                        " hourly_rate, currency",
+                        (rate, currency, target_id, cid))
+                    if not rows:
+                        return self._send(404, {"error": "employee not found: %s"
+                                                 % target_id})
+                    row = rows[0]
+                    row["hourly_rate"] = round(float(row.get("hourly_rate") or 0), 2)
+                    updated.append(row)
+                return self._send(200, {"ok": True, "rates": updated})
+
+            if path == "/api/payroll" and method == "GET":
+                if role not in ADMIN_ROLES:
+                    return self._send(403, {"error": "owner/admin only"})
+                rng, err = parse_payroll_range(q)
+                if err:
+                    return self._send(400, {"error": err})
+                return self._send(200, payroll_report(db, cid, rng[0], rng[1]))
 
             if path == "/api/attendance/clock-in" and method == "POST":
                 now = datetime.now(timezone.utc)
