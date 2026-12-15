@@ -38,6 +38,44 @@ from db import Database, DBError
 MANAGER_ROLES = ("owner", "admin", "manager")
 ADMIN_ROLES = ("owner", "admin")
 
+SETUP_HTML = """<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DM Owner Setup</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1b2d;color:#e8eef6;
+display:flex;justify-content:center;padding:24px} .card{background:#16263d;
+padding:24px;border-radius:14px;max-width:420px;width:100%}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;
+border:1px solid #2c425f;background:#0f1b2d;color:#e8eef6}
+button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:8px;
+background:#14b8a6;color:#04211d;font-weight:700;font-size:16px;cursor:pointer}
+#msg{margin-top:14px}</style></head><body><div class="card">
+<h2>DM — Owner Account Setup</h2>
+<p>Apna password likho, account ban jayega.</p>
+<label>Company</label><input id="company" value="DM">
+<label>Naam</label><input id="name" value="Kosane">
+<label>Email</label><input id="email" value="kosane.hyder@gmail.com">
+<label>Password (kam az kam 8 harf)</label>
+<input id="password" type="password" autocomplete="new-password">
+<button id="btn">Account banao</button><div id="msg"></div></div>
+<script>
+document.getElementById('btn').onclick=async function(){
+var msg=document.getElementById('msg'),btn=document.getElementById('btn');
+var pw=document.getElementById('password').value;
+if(pw.length<8){msg.textContent='Password kam az kam 8 harf ka rakho.';return;}
+btn.disabled=true;msg.textContent='Ban raha hai, intezaar karo...';
+try{var r=await fetch('/api/setup',{method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({company:document.getElementById('company').value,
+name:document.getElementById('name').value,
+email:document.getElementById('email').value,password:pw})});
+var d=await r.json();
+if(r.ok){msg.textContent='Ho gaya! Owner account ban gaya hai. Ab Muse ko bata do.';}
+else{msg.textContent='Masla: '+(d.error||r.status);btn.disabled=false;}
+}catch(e){msg.textContent='Server tak nahi pahuncha, dobara try karo.';btn.disabled=false;}
+};
+</script></body></html>"""
+
 _db = None
 
 
@@ -107,6 +145,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/health":
                 return self._send(200, {"ok": True, "service": "time-tracking-backend"})
+            if path == "/setup" and method == "GET":
+                html = SETUP_HTML.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+                return
             if path == "/api/login" and method == "POST":
                 return self.login(body)
             if path == "/api/setup" and method == "POST":
