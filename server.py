@@ -10,6 +10,9 @@ Endpoints (JSON; all except /health and /api/login need
   POST /api/login                      {email, password} -> {token, user}
   GET  /api/me
   GET  /api/employees                  (manager+ see company, else self)
+  GET  /api/employees/<id>/detail?month=YYYY-MM
+                                        (manager+ anyone, employee own only;
+                                        rate/amount sirf owner/admin ko)
   POST /api/users                      (owner/admin) create employee
   GET  /api/projects                   POST /api/projects (manager+)
   GET  /api/projects/<id>/tasks        POST /api/projects/<id>/tasks
@@ -191,6 +194,26 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
 .pill.on{background:#12b981;box-shadow:0 0 0 3px rgba(18,185,129,.16)}
 .status-present{color:var(--accent-dark);font-weight:600;text-transform:capitalize}
 .footer-note{color:var(--dim);font-size:12.5px;margin-top:6px}
+a.emp-link{color:var(--text);font-weight:600;cursor:pointer}
+a.emp-link:hover{color:var(--accent-dark);text-decoration:underline}
+.detail-head{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.detail-person{display:flex;align-items:center;gap:14px;min-width:0}
+.detail-person .avatar{width:54px;height:54px;font-size:19px}
+.detail-person h2{font-size:21px}
+.detail-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.detail-controls>div{min-width:160px}
+.detail-controls label{margin-top:0}
+.detail-controls button{margin-top:0}
+#empDetailDaily,#empDetailProjects,#empDetailAttendance,#empDetailLeave{overflow-x:auto}
+.daily-chart{display:flex;align-items:flex-end;gap:3px;height:110px;
+  border-bottom:1px solid var(--border);padding-top:8px;margin-bottom:14px;overflow-x:auto}
+.daily-chart .col{flex:1 0 14px;display:flex;flex-direction:column;align-items:center;
+  justify-content:flex-end;height:100%;gap:5px}
+.daily-chart .col i{display:block;width:100%;max-width:26px;border-radius:5px 5px 0 0;
+  background:linear-gradient(180deg,#12b981,var(--accent));min-height:2px}
+.daily-chart .col span{font-size:10px;color:var(--dim)}
+.warn-box{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;
+  border-radius:10px;padding:11px 14px;font-size:14px;margin-top:12px}
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .shot{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#f8fafc}
 .shot img{width:100%;height:140px;object-fit:cover;display:block;cursor:pointer;background:#e2e8f0}
@@ -275,6 +298,59 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#screenshotsSection">Screenshots</a>
         <a href="#payrollSection" id="payrollNavMobile" class="hidden">Payroll</a>
       </nav>
+
+      <div class="card hidden" id="employeeDetailSection">
+        <div class="detail-head">
+          <div class="detail-person">
+            <div class="avatar" id="empDetailAvatar">–</div>
+            <div>
+              <h2 id="empDetailName">Employee Detail</h2>
+              <div class="muted" id="empDetailMeta"></div>
+            </div>
+          </div>
+          <div class="detail-controls">
+            <div><label for="empDetailMonth">Mahina</label>
+              <input id="empDetailMonth" type="month"></div>
+            <button id="empDetailBack" class="ghost">← Wapas</button>
+          </div>
+        </div>
+        <div id="empDetailMsg" class="msg"></div>
+
+        <div class="kpis" id="empDetailKpis" style="margin-top:16px"></div>
+
+        <div id="empDetailPay"></div>
+
+        <div class="grid">
+          <div>
+            <h2 style="margin-top:8px">Roz ke Hours</h2>
+            <div class="card-sub">Is mahine har din kitna approved kaam hua</div>
+            <div id="empDetailDaily" class="muted">Load ho raha hai...</div>
+          </div>
+          <div>
+            <h2 style="margin-top:8px">Projects par Waqt</h2>
+            <div class="card-sub">Kis project par kitne ghante lage</div>
+            <div id="empDetailProjects" class="muted">Load ho raha hai...</div>
+            <div id="empDetailActivity"></div>
+          </div>
+        </div>
+
+        <h2 style="margin-top:22px">Attendance — Is Mahine</h2>
+        <div class="card-sub">Kis din clock in/out hua</div>
+        <div id="empDetailAttendance" class="muted">Load ho raha hai...</div>
+
+        <h2 style="margin-top:22px">Chhuttiyan (Leave)</h2>
+        <div class="card-sub" id="empDetailLeaveSummary"></div>
+        <div id="empDetailLeave" class="muted">Load ho raha hai...</div>
+
+        <div class="shots-head" style="margin-top:22px">
+          <div>
+            <h2>Taaza Screenshots</h2>
+            <div class="card-sub" style="margin-bottom:0">Desktop tracker se aayi aakhri screenshots (tasveer par click = bari)</div>
+          </div>
+          <label><input type="checkbox" id="empDetailBlur" checked> Blur rakho (privacy)</label>
+        </div>
+        <div id="empDetailShots" class="muted" style="margin-top:14px">Load ho raha hai...</div>
+      </div>
 
       <div class="kpis">
         <div class="kpi"><div class="l">Employees</div><div class="n" id="kEmployees">–</div><div class="hint">Team ke kul members</div></div>
@@ -541,19 +617,206 @@ function loadAll(){
   if(isAdmin()) loadPayroll();
 }
 
+/* Employee detail — naam par click = poori detail */
+var currentDetailUserId = null;
+function empLink(userId, name){
+  if(userId == null) return esc(name);
+  return '<a href="#" class="emp-link" data-emp-detail="' + esc(userId) +
+    '" title="Poori detail dekho">' + esc(name) + '</a>';
+}
+function bindEmpLinks(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-emp-detail]'), function(a){
+    a.onclick = function(e){
+      e.preventDefault();
+      openEmployeeDetail(parseInt(a.getAttribute('data-emp-detail'), 10));
+    };
+  });
+}
+function initials(name){
+  return String(name || '?').split(' ').map(function(w){ return w[0]; })
+    .join('').slice(0,2).toUpperCase();
+}
+function openEmployeeDetail(userId){
+  currentDetailUserId = userId;
+  var now = new Date();
+  if(!$('empDetailMonth').value)
+    $('empDetailMonth').value = now.getFullYear() + '-' + pad(now.getMonth()+1);
+  $('employeeDetailSection').classList.remove('hidden');
+  $('employeeDetailSection').scrollIntoView({behavior:'smooth', block:'start'});
+  loadEmployeeDetail();
+}
+function loadEmployeeDetail(){
+  if(currentDetailUserId == null) return;
+  var month = $('empDetailMonth').value;
+  setMsg('empDetailMsg', 'Detail load ho rahi hai...', true);
+  api('/api/employees/' + currentDetailUserId + '/detail?month=' +
+      encodeURIComponent(month)).then(function(r){
+    if(!r.ok){
+      setMsg('empDetailMsg', 'Detail load nahi hui: ' +
+        (r.data.error || r.status), false);
+      return;
+    }
+    setMsg('empDetailMsg', '', true);
+    renderEmployeeDetail(r.data);
+  }).catch(function(){
+    setMsg('empDetailMsg', 'Server tak nahi pahuncha, dobara try karo.', false);
+  });
+}
+function renderEmployeeDetail(d){
+  var emp = d.employee || {}, s = d.summary || {};
+  $('empDetailAvatar').textContent = initials(emp.name);
+  $('empDetailName').textContent = emp.name || 'Employee';
+  $('empDetailMeta').innerHTML = esc(emp.email || '') +
+    ' &nbsp;<span class="badge ' + esc(emp.role) + '">' + esc(emp.role) +
+    '</span> &nbsp;•&nbsp; ' + esc(d.from) + ' se ' + esc(d.to) + ' tak';
+  var kpis = [
+    ['Kul Hours (mahina)', Number(s.total_hours || 0).toFixed(2) + 'h',
+     (s.approved_entries || 0) + ' approved entries'],
+    ['Kaam walay Din', s.working_days || 0,
+     'Rozana average ' + Number(s.avg_hours_per_working_day || 0).toFixed(2) + 'h'],
+    ['Hazir Din (attendance)', s.present_days || 0, 'Clock-in walay din'],
+    ['Pending Hours', Number(s.pending_hours || 0).toFixed(2) + 'h',
+     (s.pending_entries || 0) + ' entries approval ke intezaar mein']
+  ];
+  if(d.leave) kpis.push(['Approved Chhutti (mahina)',
+    (d.leave.month_approved_days || 0) + ' din',
+    'Saal bhar: ' + (d.leave.year_approved_days || 0) + ' din • Pending: ' +
+    (d.leave.pending_requests || 0) + ' request']);
+  $('empDetailKpis').innerHTML = kpis.map(function(k){
+    return '<div class="kpi"><div class="l">' + esc(k[0]) +
+      '</div><div class="n teal num">' + esc(k[1]) +
+      '</div><div class="hint">' + esc(k[2]) + '</div></div>';
+  }).join('');
+
+  /* Paise — sirf owner/admin ko API deta hai, baakiyon ko card hi nahi */
+  if(d.pay){
+    if(d.pay.rate_set){
+      $('empDetailPay').innerHTML =
+        '<div class="kpis"><div class="kpi"><div class="l">Hourly Rate</div>' +
+        '<div class="n num">' + fmtMoney(d.pay.hourly_rate, d.pay.currency) +
+        '</div><div class="hint">Per hour</div></div>' +
+        '<div class="kpi"><div class="l">Is Mahine ke Paise</div>' +
+        '<div class="n teal num">' + fmtMoney(d.pay.amount, d.pay.currency) +
+        '</div><div class="hint">' + Number(d.pay.hours || 0).toFixed(2) +
+        'h x ' + fmtMoney(d.pay.hourly_rate, d.pay.currency) + '</div></div></div>';
+    } else {
+      $('empDetailPay').innerHTML =
+        '<div class="warn-box">Is employee ka <b>rate set nahi</b> hai, ' +
+        'is liye paise nahi ginne gaye. Neeche <a href="#payrollSection">' +
+        'Payroll</a> section mein hourly rate set karo, phir yahan raqam ' +
+        'khud aa jayegi.</div>';
+    }
+  } else $('empDetailPay').innerHTML = '';
+
+  /* Roz ke hours — chart + table (sirf kaam walay din table mein) */
+  var daily = d.daily || [];
+  var maxDay = Math.max.apply(null, daily.map(function(x){
+    return x.seconds || 0; }).concat([1]));
+  var chart = '<div class="daily-chart">' + daily.map(function(x){
+    var h = Math.max(2, Math.round((x.seconds || 0) / maxDay * 82));
+    return '<div class="col" title="' + esc(x.date) + ': ' +
+      Number(x.hours || 0).toFixed(2) + 'h"><i style="height:' + h +
+      'px"></i><span>' + esc(String(x.date).slice(8)) + '</span></div>';
+  }).join('') + '</div>';
+  var worked = daily.filter(function(x){ return x.seconds > 0; });
+  $('empDetailDaily').innerHTML = chart + (worked.length ?
+    '<table><tr><th>Tareekh</th><th>Hours</th><th></th></tr>' +
+    worked.map(function(x){
+      return '<tr><td>' + esc(x.date) + '</td><td class="num">' +
+        Number(x.hours || 0).toFixed(2) + 'h</td>' +
+        '<td><div class="bar"><i style="width:' +
+        Math.round(x.seconds / maxDay * 100) + '%"></i></div></td></tr>';
+    }).join('') + '</table>'
+    : 'Is mahine abhi koi approved kaam nahi.');
+
+  var projects = d.projects || [];
+  var maxProj = Math.max.apply(null, projects.map(function(p){
+    return p.seconds || 0; }).concat([1]));
+  $('empDetailProjects').innerHTML = projects.length ?
+    '<table><tr><th>Project</th><th>Hours</th><th></th></tr>' +
+    projects.map(function(p){
+      return '<tr><td>' + esc(p.name) + '</td><td class="num">' +
+        Number(p.hours || 0).toFixed(2) + 'h</td>' +
+        '<td><div class="bar"><i style="width:' +
+        Math.round(p.seconds / maxProj * 100) + '%"></i></div></td></tr>';
+    }).join('') + '</table>'
+    : 'Is mahine kisi project par approved time nahi.';
+
+  /* Activity / productivity — data ho tabhi dikhao */
+  if(d.activity){
+    var act = d.activity, bits = [];
+    if(act.avg_activity_percent != null)
+      bits.push('Average activity: <b>' + esc(act.avg_activity_percent) + '%</b>');
+    if(act.productive_percent != null)
+      bits.push('Productive waqt: <b>' + esc(act.productive_percent) + '%</b>');
+    var apps = (act.top_apps || []).map(function(a){
+      return '<tr><td>' + esc(a.app_name) + '</td><td class="num">' +
+        Number(a.hours || 0).toFixed(2) + 'h</td></tr>'; }).join('');
+    $('empDetailActivity').innerHTML =
+      '<h2 style="margin-top:20px">Activity / Productivity</h2>' +
+      '<div class="card-sub">Desktop tracker se</div>' +
+      (bits.length ? '<p>' + bits.join(' &nbsp;•&nbsp; ') + '</p>' : '') +
+      (apps ? '<table><tr><th>App</th><th>Waqt</th></tr>' + apps + '</table>' : '');
+  } else $('empDetailActivity').innerHTML = '';
+
+  var att = d.attendance || [];
+  $('empDetailAttendance').innerHTML = att.length ?
+    '<table><tr><th>Tareekh</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>' +
+    att.map(function(a){
+      return '<tr><td>' + esc(a.work_date) + '</td><td>' + fmtTime(a.clock_in) +
+        '</td><td>' + fmtTime(a.clock_out) + '</td><td><span class="status-' +
+        esc(a.status) + '">' + esc(a.status) + '</span></td></tr>';
+    }).join('') + '</table>'
+    : 'Is mahine attendance ka koi record nahi.';
+
+  if(d.leave){
+    $('empDetailLeaveSummary').textContent =
+      'Is mahine approved: ' + (d.leave.month_approved_days || 0) +
+      ' din • Is saal approved: ' + (d.leave.year_approved_days || 0) +
+      ' din • Pending: ' + (d.leave.pending_requests || 0) + ' request (' +
+      (d.leave.pending_days || 0) + ' din)';
+    var reqs = d.leave.requests || [];
+    $('empDetailLeave').innerHTML = reqs.length ? leaveTable(reqs, false) :
+      'Is saal koi leave request nahi.';
+  }
+
+  renderShotGrid($('empDetailShots'), d.screenshots || [],
+                 $('empDetailBlur').checked,
+                 'Abhi is employee ka koi screenshot nahi aaya.');
+}
+$('empDetailBack').onclick = function(){
+  $('employeeDetailSection').classList.add('hidden');
+  currentDetailUserId = null;
+  var el = $('employeesSection');
+  if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+};
+$('empDetailMonth').addEventListener('change', loadEmployeeDetail);
+$('empDetailBlur').onchange = function(){
+  var blur = $('empDetailBlur').checked;
+  Array.prototype.forEach.call(
+    document.querySelectorAll('#empDetailShots .shot'), function(el){
+      el.classList.toggle('blurred', blur);
+    });
+};
+
 function loadEmployees(){
   return api('/api/employees').then(function(r){
     if(!r.ok) return;
     var rows = r.data.employees || [];
     $('kEmployees').textContent = rows.length;
-    var html = '<table><tr><th>Naam</th><th>Email</th><th>Role</th></tr>';
+    var html = '<table><tr><th>Naam</th><th>Email</th><th>Role</th><th></th></tr>';
     rows.forEach(function(u){
       html += '<tr><td><span class="emp"><span class="avatar">' +
-        esc(u.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase()) +
-        '</span>' + esc(u.name) + '</span></td><td>' + esc(u.email) +
-        '</td><td><span class="badge ' + esc(u.role) + '">' + esc(u.role) + '</span></td></tr>';
+        esc(initials(u.name)) +
+        '</span>' + empLink(u.id, u.name) + '</span></td><td>' + esc(u.email) +
+        '</td><td><span class="badge ' + esc(u.role) + '">' + esc(u.role) +
+        '</span></td><td><button class="ghost small" data-emp-detail="' + u.id +
+        '">Detail</button></td></tr>';
     });
-    $('employeesTable').innerHTML = html + '</table>';
+    $('employeesTable').innerHTML = html + '</table>' +
+      '<p class="muted" style="margin-top:8px">Naam par click karo — ' +
+      'us employee ki poori detail khul jayegi.</p>';
+    bindEmpLinks();
   }).catch(function(){ $('employeesTable').textContent = 'Employees load nahi hue.'; });
 }
 
@@ -616,7 +879,8 @@ function loadReport(){
     var rows = r.data.report || [];
     var today = isoDate(now), perUser = {}, todayTotal = 0, weekTotal = 0;
     rows.forEach(function(row){
-      var u = perUser[row.user_id] || (perUser[row.user_id] = {name: row.name, today:0, week:0});
+      var u = perUser[row.user_id] || (perUser[row.user_id] =
+        {id: row.user_id, name: row.name, today:0, week:0});
       u.week += row.seconds; weekTotal += row.seconds;
       if(row.period === today){ u.today += row.seconds; todayTotal += row.seconds; }
     });
@@ -628,11 +892,12 @@ function loadReport(){
     var max = Math.max.apply(null, list.map(function(u){ return u.week; }).concat([1]));
     var html = '<table><tr><th>Employee</th><th>Aaj</th><th>Is haftay</th><th></th></tr>';
     list.forEach(function(u){
-      html += '<tr><td>' + esc(u.name) + '</td><td>' + fmtHours(u.today) + '</td><td>' +
+      html += '<tr><td>' + empLink(u.id, u.name) + '</td><td>' + fmtHours(u.today) + '</td><td>' +
         fmtHours(u.week) + '</td><td><div class="bar"><i style="width:' +
         Math.round(u.week / max * 100) + '%"></i></div></td></tr>';
     });
     $('reportTable').innerHTML = html + '</table>';
+    bindEmpLinks();
   }).catch(function(){ $('reportTable').textContent = 'Report load nahi hui.'; });
 }
 
@@ -645,13 +910,14 @@ function loadApprovals(){
     if(!rows.length){ $('approvalsList').textContent = 'Koi pending entry nahi. Sab approve hai.'; return; }
     var html = '<table><tr><th>Employee</th><th>Tareekh</th><th>Hours</th><th>Note</th><th></th></tr>';
     rows.forEach(function(row){
-      html += '<tr><td>' + esc(row.name) + '</td><td>' +
+      html += '<tr><td>' + empLink(row.user_id, row.name) + '</td><td>' +
         esc(String(row.started_at || '').slice(0,10)) + ' ' + fmtTime(row.started_at) +
         '</td><td>' + fmtHours(row.duration_seconds || 0) + '</td><td>' + esc(row.note || '—') +
         '</td><td><button class="small" data-approve="' + row.id + '">Approve</button> ' +
         '<button class="small danger" data-reject="' + row.id + '">Reject</button></td></tr>';
     });
     $('approvalsList').innerHTML = html + '</table>';
+    bindEmpLinks();
     function decide(id, decision){
       api('/api/approvals/' + id, {method:'POST', body:{decision:decision}})
         .then(function(){ loadApprovals(); loadReport(); });
@@ -686,7 +952,7 @@ function leaveTable(rows, showName){
       extra = '<br><span class="muted">Reject wajah: ' + esc(r.decision_note) + '</span>';
     else if(r.decided_by_name && r.status !== 'pending')
       extra = '<br><span class="muted">Faisla: ' + esc(r.decided_by_name) + '</span>';
-    html += '<tr>' + (showName ? '<td>' + esc(r.name) + '</td>' : '') +
+    html += '<tr>' + (showName ? '<td>' + empLink(r.user_id, r.name) + '</td>' : '') +
       '<td>' + esc(r.start_date) + ' se ' + esc(r.end_date) + '</td><td>' +
       esc(r.days) + '</td><td>' + esc(LEAVE_TYPE_LABELS[r.leave_type] || r.leave_type) +
       '</td><td>' + esc(r.reason || '—') + extra +
@@ -722,7 +988,7 @@ function loadLeave(){
         var html = '<table><tr><th>Employee</th><th>Tareekh</th><th>Din</th>' +
           '<th>Type</th><th>Wajah</th><th></th></tr>';
         pending.forEach(function(row){
-          html += '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.start_date) +
+          html += '<tr><td>' + empLink(row.user_id, row.name) + '</td><td>' + esc(row.start_date) +
             ' se ' + esc(row.end_date) + '</td><td>' + esc(row.days) + '</td><td>' +
             esc(LEAVE_TYPE_LABELS[row.leave_type] || row.leave_type) + '</td><td>' +
             esc(row.reason || '—') + '</td><td>' +
@@ -751,6 +1017,7 @@ function loadLeave(){
           b.onclick = function(){ decideLeave(b.getAttribute('data-leave-reject'), 'rejected'); }; });
       }
     }
+    bindEmpLinks();
   }).catch(function(){ $('myLeaveList').textContent = 'Leave requests load nahi hueen.'; });
 }
 $('leaveStart').addEventListener('change', updateLeaveDays);
@@ -788,48 +1055,52 @@ function loadAttendance(){
     var html = '<table><tr><th>Employee</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>';
     rows.forEach(function(a){
       html += '<tr><td><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
-        '"></span>' + esc(a.name || ('User ' + a.user_id)) + '</td><td>' + fmtTime(a.clock_in) +
+        '"></span>' + empLink(a.user_id, a.name || ('User ' + a.user_id)) + '</td><td>' + fmtTime(a.clock_in) +
         '</td><td>' + fmtTime(a.clock_out) + '</td><td><span class="status-' + esc(a.status) + '">' + esc(a.status) + '</span></td></tr>';
     });
     $('attendanceList').innerHTML = html + '</table>';
+    bindEmpLinks();
   });
 }
 
 var shotsCache = {};
+function renderShotGrid(box, rows, blur, emptyText){
+  if(!rows.length){
+    box.className = 'muted';
+    box.innerHTML = emptyText;
+    return;
+  }
+  box.className = 'shots';
+  box.innerHTML = rows.map(function(s){
+    shotsCache[s.id] = s;
+    var img = s.image_base64
+      ? '<img data-shot="' + s.id + '" alt="screenshot" src="data:image/jpeg;base64,' + s.image_base64 + '">'
+      : '<img alt="screenshot (tasveer nahi, sirf record)">';
+    var when = String(s.taken_at || '').slice(0, 10) + ' ' + fmtTime(s.taken_at);
+    var act = (s.activity_percent == null) ? '' : ' • Activity ' + s.activity_percent + '%';
+    var proj = s.project ? '<br>' + esc(s.project) + (s.task ? ' / ' + esc(s.task) : '') : '';
+    return '<div class="shot' + (blur ? ' blurred' : '') + '">' + img +
+      '<div class="meta"><b>' + empLink(s.user_id, s.name || ('User ' + s.user_id)) + '</b><br>' +
+      esc(when) + act + proj + '</div></div>';
+  }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('[data-shot]'), function(im){
+    im.onclick = function(){
+      var s = shotsCache[im.getAttribute('data-shot')];
+      if(!s || !s.image_base64) return;
+      var bin = atob(s.image_base64), bytes = new Uint8Array(bin.length);
+      for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      window.open(URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'})), '_blank');
+    };
+  });
+  bindEmpLinks();
+}
 function loadScreenshots(){
   return api('/api/screenshots?limit=12').then(function(r){
     var box = $('screenshotsGrid');
     if(!r.ok){ box.textContent = 'Screenshots load nahi hue.'; return; }
-    var rows = r.data.screenshots || [];
-    if(!rows.length){
-      box.innerHTML = 'Abhi koi screenshot nahi aaya. Desktop tracker mein ' +
-        'Settings se screenshots ON kar ke timer chalao, phir yahan nazar aayega.';
-      return;
-    }
-    shotsCache = {};
-    var blur = $('shotBlurToggle').checked;
-    box.className = 'shots';
-    box.innerHTML = rows.map(function(s){
-      shotsCache[s.id] = s;
-      var img = s.image_base64
-        ? '<img data-shot="' + s.id + '" alt="screenshot" src="data:image/jpeg;base64,' + s.image_base64 + '">'
-        : '<img alt="screenshot (tasveer nahi, sirf record)">';
-      var when = String(s.taken_at || '').slice(0, 10) + ' ' + fmtTime(s.taken_at);
-      var act = (s.activity_percent == null) ? '' : ' • Activity ' + s.activity_percent + '%';
-      var proj = s.project ? '<br>' + esc(s.project) + (s.task ? ' / ' + esc(s.task) : '') : '';
-      return '<div class="shot' + (blur ? ' blurred' : '') + '">' + img +
-        '<div class="meta"><b>' + esc(s.name || ('User ' + s.user_id)) + '</b><br>' +
-        esc(when) + act + proj + '</div></div>';
-    }).join('');
-    Array.prototype.forEach.call(box.querySelectorAll('[data-shot]'), function(im){
-      im.onclick = function(){
-        var s = shotsCache[im.getAttribute('data-shot')];
-        if(!s || !s.image_base64) return;
-        var bin = atob(s.image_base64), bytes = new Uint8Array(bin.length);
-        for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        window.open(URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'})), '_blank');
-      };
-    });
+    renderShotGrid(box, r.data.screenshots || [], $('shotBlurToggle').checked,
+      'Abhi koi screenshot nahi aaya. Desktop tracker mein ' +
+      'Settings se screenshots ON kar ke timer chalao, phir yahan nazar aayega.');
   }).catch(function(){ $('screenshotsGrid').textContent = 'Screenshots load nahi hue.'; });
 }
 $('shotBlurToggle').onchange = function(){
@@ -866,8 +1137,8 @@ function loadPayrollRates(){
     var html = '<table><tr><th>Employee</th><th>Role</th><th>Hourly Rate</th><th>Currency</th></tr>';
     payrollRatesCache.forEach(function(u){
       html += '<tr><td><span class="emp"><span class="avatar">' +
-        esc(u.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase()) +
-        '</span>' + esc(u.name) + '</span><div class="muted">' + esc(u.email) + '</div></td>' +
+        esc(initials(u.name)) +
+        '</span>' + empLink(u.user_id, u.name) + '</span><div class="muted">' + esc(u.email) + '</div></td>' +
         '<td><span class="badge ' + esc(u.role) + '">' + esc(u.role) + '</span></td>' +
         '<td><input class="rate-input" type="number" min="0" step="0.01" data-rate-user="' + u.user_id +
         '" value="' + esc(u.hourly_rate == null ? 0 : u.hourly_rate) + '"></td>' +
@@ -875,6 +1146,7 @@ function loadPayrollRates(){
         '" value="' + esc(u.currency || 'PKR') + '"></td></tr>';
     });
     box.innerHTML = html + '</table>';
+    bindEmpLinks();
   }).catch(function(){ $('payrollRatesTable').textContent = 'Rates load nahi hue.'; });
 }
 function collectPayrollRates(){
@@ -927,7 +1199,7 @@ function loadPayrollReport(){
       if(!rows.length){ box.textContent = 'Is range mein koi employee nahi.'; return; }
       var html = '<table><tr><th>Employee</th><th>Approved Hours</th><th>Rate</th><th>Banti Hui Raqam</th></tr>';
       rows.forEach(function(u){
-        html += '<tr><td>' + esc(u.name) + '<div class="muted">' + esc(u.email) + '</div></td>' +
+        html += '<tr><td>' + empLink(u.user_id, u.name) + '<div class="muted">' + esc(u.email) + '</div></td>' +
           '<td class="num">' + Number(u.hours || 0).toFixed(2) + 'h</td>' +
           '<td class="num">' + fmtMoney(u.hourly_rate, u.currency) + '/hour</td>' +
           '<td class="num amount">' + fmtMoney(u.amount, u.currency) + '</td></tr>';
@@ -940,6 +1212,7 @@ function loadPayrollReport(){
       box.innerHTML = html + '</table>' +
         '<p class="muted" style="margin-top:10px">Range: ' + esc(r.data.from) + ' se ' +
         esc(r.data.to) + ' tak. Rate 0 ho to raqam 0 aayegi — pehle rates set karo.</p>';
+      bindEmpLinks();
     }).catch(function(){ $('payrollReportTable').textContent = 'Payroll report load nahi hui.'; });
 }
 function downloadPayrollCsv(){
@@ -1471,6 +1744,242 @@ def leave_row_out(row):
     return out
 
 
+# ---------- employee detail (click employee -> poori detail) ----------
+def parse_detail_range(q):
+    """?month=YYYY-MM (default is mahina) ya ?from&to ->
+    ((from_date, to_date, month_label), None) or (None, error)."""
+    if q.get("from") or q.get("to"):
+        rng, err = parse_payroll_range(q)
+        if err:
+            return None, err
+        return (rng[0], rng[1], rng[0].strftime("%Y-%m")), None
+    raw = (q.get("month") or date.today().strftime("%Y-%m")).strip()
+    m = re.fullmatch(r"(\d{4})-(\d{2})", raw)
+    if not m:
+        return None, "month must be YYYY-MM"
+    year, month = int(m.group(1)), int(m.group(2))
+    try:
+        d_from = date(year, month, 1)
+    except ValueError:
+        return None, "month must be YYYY-MM"
+    d_to = (date(year + (month == 12), month % 12 + 1, 1)
+            - timedelta(days=1))
+    return (d_from, d_to, raw), None
+
+
+def _overlap_days(start, end, lo, hi):
+    """Inclusive days of [start,end] jo [lo,hi] ke andar aate hain."""
+    a, b = max(start, lo), min(end, hi)
+    return max(0, (b - a).days + 1)
+
+
+def employee_detail(db, company_id, viewer_role, target_id, d_from, d_to):
+    """Ek employee ki poori detail ek mahine/range ke liye.
+
+    Rate/raqam (pay) sirf owner/admin ke response mein jata hai —
+    manager ko bhi nahi (payroll privacy rule). Employee doosre ki
+    detail maange to caller pehle hi 403 de deta hai.
+    Returns dict, ya None agar employee is company mein nahi."""
+    admin = viewer_role in ADMIN_ROLES
+    if admin:
+        ensure_payroll_schema(db)
+        emp = db.query_one(
+            "SELECT id, name, email, role, is_active,"
+            " COALESCE(hourly_rate, 0) AS hourly_rate,"
+            " COALESCE(currency, 'PKR') AS currency"
+            " FROM users WHERE id=%s AND company_id=%s",
+            (target_id, company_id))
+    else:
+        emp = db.query_one(
+            "SELECT id, name, email, role, is_active"
+            " FROM users WHERE id=%s AND company_id=%s",
+            (target_id, company_id))
+    if not emp:
+        return None
+
+    entries = db.query(
+        "SELECT te.id, te.project_id, p.name AS project_name,"
+        " te.started_at, te.ended_at, te.duration_seconds,"
+        " te.activity_percent, te.approval_status, te.is_manual, te.note"
+        " FROM time_entries te"
+        " LEFT JOIN projects p ON p.id = te.project_id"
+        " WHERE te.user_id=%s AND te.started_at >= %s"
+        " AND te.started_at < (%s::date + INTERVAL '1 day')"
+        " ORDER BY te.started_at",
+        (target_id, d_from.isoformat(), d_to.isoformat()))
+
+    total_seconds = pending_seconds = 0
+    approved_entries = pending_entries = 0
+    daily = {}
+    day = d_from
+    while day <= d_to:
+        daily[day.isoformat()] = 0
+        day += timedelta(days=1)
+    projects = {}
+    activity_values = []
+    for e in entries:
+        secs = int(float(e.get("duration_seconds") or 0))
+        if e.get("approval_status") == "approved":
+            total_seconds += secs
+            approved_entries += 1
+            started = _as_date(e.get("started_at"))
+            if started and started.isoformat() in daily:
+                daily[started.isoformat()] += secs
+            pname = e.get("project_name") or "Bina project"
+            proj = projects.setdefault(
+                pname, {"project_id": e.get("project_id"), "name": pname,
+                        "seconds": 0, "entries": 0})
+            proj["seconds"] += secs
+            proj["entries"] += 1
+            if e.get("activity_percent") is not None:
+                try:
+                    activity_values.append(float(e["activity_percent"]))
+                except (TypeError, ValueError):
+                    pass
+        elif e.get("approval_status") == "pending":
+            pending_seconds += secs
+            pending_entries += 1
+    daily_list = [{"date": d, "seconds": s, "hours": round(s / 3600.0, 2)}
+                  for d, s in sorted(daily.items())]
+    working_days = sum(1 for d in daily_list if d["seconds"] > 0)
+    project_list = sorted(projects.values(),
+                          key=lambda p: -p["seconds"])
+    for p in project_list:
+        p["hours"] = round(p["seconds"] / 3600.0, 2)
+
+    attendance = db.query(
+        "SELECT work_date, clock_in, clock_out, status FROM attendance"
+        " WHERE user_id=%s AND work_date >= %s AND work_date <= %s"
+        " ORDER BY work_date",
+        (target_id, d_from.isoformat(), d_to.isoformat()))
+    att_list, present_days = [], 0
+    for a in attendance:
+        wd = _as_date(a.get("work_date"))
+        att_list.append({
+            "work_date": wd.isoformat() if wd else str(a.get("work_date")),
+            "clock_in": a.get("clock_in"), "clock_out": a.get("clock_out"),
+            "status": a.get("status")})
+        if a.get("clock_in") or a.get("status") in ("present", "late"):
+            present_days += 1
+
+    ensure_leave_schema(db)
+    year_lo, year_hi = date(d_from.year, 1, 1), date(d_from.year, 12, 31)
+    leave_rows = db.query(
+        "SELECT lr.id, lr.user_id, lr.start_date, lr.end_date,"
+        " lr.leave_type, lr.reason, lr.status, lr.decided_by,"
+        " d.name AS decided_by_name, lr.decision_note, lr.decided_at,"
+        " lr.created_at FROM leave_requests lr"
+        " LEFT JOIN users d ON d.id = lr.decided_by"
+        " WHERE lr.user_id=%s AND lr.end_date >= %s AND lr.start_date <= %s"
+        " ORDER BY lr.start_date DESC, lr.id DESC LIMIT 200",
+        (target_id, year_lo.isoformat(), year_hi.isoformat()))
+    leave_list = []
+    month_approved = year_approved = pending_days = pending_requests = 0
+    for r in leave_rows:
+        row = leave_row_out(r)
+        start, end = _as_date(r.get("start_date")), _as_date(r.get("end_date"))
+        if start and end:
+            if r.get("status") == "approved":
+                month_approved += _overlap_days(start, end, d_from, d_to)
+                year_approved += _overlap_days(start, end, year_lo, year_hi)
+            elif r.get("status") == "pending":
+                pending_requests += 1
+                pending_days += _overlap_days(start, end, year_lo, year_hi)
+        leave_list.append(row)
+
+    ensure_screenshot_schema(db)
+    shots = db.query(
+        "SELECT s.id, s.user_id, s.taken_at, s.activity_percent,"
+        " s.blurred, s.project, s.task, s.image_data AS image_base64"
+        " FROM screenshots s WHERE s.user_id=%s"
+        " ORDER BY s.taken_at DESC, s.id DESC LIMIT 12",
+        (target_id,))
+    shot_activity = []
+    for s in shots:
+        s["name"] = emp["name"]
+        if s.get("activity_percent") is not None:
+            try:
+                shot_activity.append(float(s["activity_percent"]))
+            except (TypeError, ValueError):
+                pass
+
+    # Activity / productivity — data ho tabhi, warna None (UI chhupa dega)
+    app_rows = db.query(
+        "SELECT app_name, seconds_used, productivity, recorded_at"
+        " FROM app_usage WHERE user_id=%s AND recorded_at >= %s"
+        " AND recorded_at < (%s::date + INTERVAL '1 day')"
+        " ORDER BY recorded_at",
+        (target_id, d_from.isoformat(), d_to.isoformat()))
+    activity = None
+    avg_activity = None
+    values = activity_values or shot_activity
+    if values:
+        avg_activity = round(sum(values) / len(values), 1)
+    if app_rows or avg_activity is not None:
+        apps = {}
+        app_total = productive = labelled = 0
+        for a in app_rows:
+            secs = int(float(a.get("seconds_used") or 0))
+            app_total += secs
+            name = a.get("app_name") or "Unknown"
+            apps[name] = apps.get(name, 0) + secs
+            if a.get("productivity") in ("productive", "neutral",
+                                         "unproductive"):
+                labelled += secs
+                if a["productivity"] == "productive":
+                    productive += secs
+        activity = {
+            "avg_activity_percent": avg_activity,
+            "app_seconds": app_total,
+            "productive_percent": (round(productive * 100.0 / labelled, 1)
+                                   if labelled else None),
+            "top_apps": [{"app_name": n, "seconds": s,
+                          "hours": round(s / 3600.0, 2)}
+                         for n, s in sorted(apps.items(),
+                                            key=lambda kv: -kv[1])[:5]],
+        }
+
+    hours = total_seconds / 3600.0
+    out = {
+        "employee": {k: emp.get(k) for k in
+                     ("id", "name", "email", "role", "is_active")},
+        "from": d_from.isoformat(), "to": d_to.isoformat(),
+        "summary": {
+            "total_seconds": total_seconds, "total_hours": round(hours, 2),
+            "approved_entries": approved_entries,
+            "pending_seconds": pending_seconds,
+            "pending_hours": round(pending_seconds / 3600.0, 2),
+            "pending_entries": pending_entries,
+            "working_days": working_days,
+            "avg_hours_per_working_day": (
+                round(hours / working_days, 2) if working_days else 0),
+            "present_days": present_days,
+        },
+        "daily": daily_list,
+        "projects": project_list,
+        "attendance": att_list,
+        "leave": {
+            "month_approved_days": month_approved,
+            "year_approved_days": year_approved,
+            "pending_requests": pending_requests,
+            "pending_days": pending_days,
+            "requests": leave_list,
+        },
+        "screenshots": shots,
+        "activity": activity,
+    }
+    if admin:
+        rate = float(emp.get("hourly_rate") or 0)
+        out["pay"] = {
+            "hourly_rate": round(rate, 2),
+            "currency": clean_currency(emp.get("currency")) or "PKR",
+            "rate_set": rate > 0,
+            "hours": round(hours, 2),
+            "amount": round(hours * rate, 2),
+        }
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1582,6 +2091,22 @@ class Handler(BaseHTTPRequestHandler):
                     rows = db.query(
                         "SELECT id, name, email, role FROM users WHERE id=%s", (uid,))
                 return self._send(200, {"employees": rows})
+
+            m = re.match(r"^/api/employees/(\d+)/detail$", path)
+            if m and method == "GET":
+                target_id = int(m.group(1))
+                if role not in MANAGER_ROLES and target_id != uid:
+                    return self._send(403, {"error": "employee sirf apni"
+                                                     " detail dekh sakta hai"})
+                rng, err = parse_detail_range(q)
+                if err:
+                    return self._send(400, {"error": err})
+                detail = employee_detail(db, cid, role, target_id,
+                                         rng[0], rng[1])
+                if detail is None:
+                    return self._send(404, {"error": "employee not found"})
+                detail["month"] = rng[2]
+                return self._send(200, detail)
 
             if path == "/api/users" and method == "POST":
                 if role not in ADMIN_ROLES:
