@@ -32,6 +32,12 @@ Endpoints (JSON; all except /health and /api/login need
                                         hourly_rate, currency}]} or single rate
   GET  /api/payroll?from=YYYY-MM-DD&to=YYYY-MM-DD
                                         (owner/admin) approved hours x rate
+  POST /api/leave                      {start_date, end_date, leave_type
+                                        sick|casual|annual|other, reason}
+  GET  /api/leave?status=pending|approved|rejected
+                                        (manager+ company, else own only)
+  POST /api/leave/<id>                 (manager+) {decision, note}
+                                        reject par note lazmi hai
 """
 import json
 import os
@@ -155,7 +161,7 @@ button.small{padding:7px 13px;margin-top:0;font-size:13px;min-height:32px}
 .msg{margin-top:12px;font-size:14px;white-space:pre-wrap}
 .msg.err{color:var(--red)} .msg.ok{color:var(--accent-dark)}
 .timer-card .msg.ok{color:#5eead4} .timer-card .msg.err{color:#fca5a5}
-.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList,#payrollRatesTable,#payrollReportTable{overflow-x:auto}
+.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList,#payrollRatesTable,#payrollReportTable,#leavePendingList,#myLeaveList,#upcomingLeaveList{overflow-x:auto}
 .payroll-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
 .payroll-controls>div{flex:1;min-width:150px}
 .payroll-controls label{margin-top:0}
@@ -176,6 +182,9 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
 .badge.admin{background:#ede9fe;color:#5b21b6}
 .badge.manager{background:#e0f2fe;color:#075985}
 .badge.employee{background:#ccfbf1;color:#115e59}
+.badge.pending{background:#fef3c7;color:#92400e}
+.badge.approved{background:#ccfbf1;color:#115e59}
+.badge.rejected{background:#fee2e2;color:#991b1b}
 .bar{height:8px;border-radius:99px;background:#e8eef3;overflow:hidden;min-width:110px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#12b981);border-radius:99px}
 .pill{display:inline-block;width:9px;height:9px;border-radius:50%;background:#cbd5e1;margin-right:8px;vertical-align:1px}
@@ -230,6 +239,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#attendanceSection"><span class="ico">✓</span> Attendance</a>
         <a href="#reportSection"><span class="ico">▥</span> Hours Report</a>
         <a href="#approvalsCard"><span class="ico">☑</span> Approvals</a>
+        <a href="#leaveSection"><span class="ico">✈</span> Leave</a>
         <a href="#screenshotsSection"><span class="ico">▣</span> Screenshots</a>
         <a href="#employeesSection"><span class="ico">◉</span> Employees</a>
         <a href="#projectsSection"><span class="ico">▤</span> Projects</a>
@@ -259,6 +269,7 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <a href="#timerSection">Timer</a>
         <a href="#attendanceSection">Attendance</a>
         <a href="#reportSection">Report</a>
+        <a href="#leaveSection">Leave</a>
         <a href="#employeesSection">Employees</a>
         <a href="#projectsSection">Projects</a>
         <a href="#screenshotsSection">Screenshots</a>
@@ -324,6 +335,39 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
         <h2>Pending Approvals</h2>
         <div class="card-sub">Manual time entries jin ka faisla baaki hai</div>
         <div id="approvalsList" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card" id="leaveSection">
+        <h2>Leave (Chhutti)</h2>
+        <div class="card-sub">Chhutti ki request bhejo — manager approve karega</div>
+        <div class="row">
+          <div><label for="leaveType">Type</label><select id="leaveType">
+            <option value="casual">Casual</option>
+            <option value="sick">Sick (bemaari)</option>
+            <option value="annual">Annual (salaana)</option>
+            <option value="other">Other</option></select></div>
+          <div><label for="leaveStart">Shuru tareekh</label><input id="leaveStart" type="date"></div>
+          <div><label for="leaveEnd">Aakhri tareekh</label><input id="leaveEnd" type="date"></div>
+        </div>
+        <label for="leaveReason">Wajah</label>
+        <input id="leaveReason" placeholder="Masalan: ghar ka kaam / tabiyat kharab">
+        <div class="row" style="align-items:center">
+          <button id="leaveBtn">Leave request bhejo</button>
+          <span class="muted" id="leaveDays" style="align-self:center"></span>
+        </div>
+        <div id="leaveMsg" class="msg"></div>
+
+        <div id="leavePendingBox" class="hidden">
+          <h2 style="margin-top:24px">Pending Leave Requests <span class="muted" id="leavePendingCount"></span></h2>
+          <div class="card-sub">Team ki chhuttiyon ka faisla karo</div>
+          <div id="leavePendingList" class="muted">Load ho raha hai...</div>
+        </div>
+
+        <h2 style="margin-top:24px">Meri Leave Requests</h2>
+        <div id="myLeaveList" class="muted">Load ho raha hai...</div>
+
+        <h2 style="margin-top:24px">Aane Wali Approved Chhuttiyan</h2>
+        <div id="upcomingLeaveList" class="muted">Load ho raha hai...</div>
       </div>
 
       <div class="grid">
@@ -467,6 +511,9 @@ function showApp(){
   if(me){ $('whoami').textContent = me.name; $('whoRole').textContent = me.role;
     $('whoAvatar').textContent = me.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase(); }
   $('manualDate').value = isoDate(now);
+  $('leaveStart').value = isoDate(now);
+  $('leaveEnd').value = isoDate(now);
+  updateLeaveDays();
   var manager = me && ['owner','admin','manager'].indexOf(me.role) >= 0;
   var admin = me && ['owner','admin'].indexOf(me.role) >= 0;
   $('approvalsCard').classList.toggle('hidden', !manager);
@@ -490,7 +537,7 @@ function logout(){
 
 function loadAll(){
   loadEmployees(); loadProjects(); loadReport(); loadApprovals(); loadAttendance();
-  loadScreenshots();
+  loadScreenshots(); loadLeave();
   if(isAdmin()) loadPayroll();
 }
 
@@ -615,6 +662,123 @@ function loadApprovals(){
       b.onclick = function(){ decide(b.getAttribute('data-reject'), 'rejected'); }; });
   });
 }
+
+var LEAVE_TYPE_LABELS = {casual:'Casual', sick:'Sick (bemaari)',
+  annual:'Annual (salaana)', other:'Other'};
+function isManager(){ return !!(me && ['owner','admin','manager'].indexOf(me.role) >= 0); }
+function leaveDaysCount(start, end){
+  var a = new Date(start + 'T00:00:00'), b = new Date(end + 'T00:00:00');
+  if(isNaN(a) || isNaN(b)) return null;
+  return Math.round((b - a) / 86400000) + 1;
+}
+function updateLeaveDays(){
+  var days = leaveDaysCount($('leaveStart').value, $('leaveEnd').value);
+  $('leaveDays').textContent = (days === null) ? '' :
+    (days < 1 ? 'Aakhri tareekh shuru se pehle hai!' :
+      'Kul ' + days + (days === 1 ? ' din' : ' din') + ' ki chhutti');
+}
+function leaveTable(rows, showName){
+  var html = '<table><tr>' + (showName ? '<th>Employee</th>' : '') +
+    '<th>Tareekh</th><th>Din</th><th>Type</th><th>Wajah</th><th>Status</th></tr>';
+  rows.forEach(function(r){
+    var extra = '';
+    if(r.status === 'rejected' && r.decision_note)
+      extra = '<br><span class="muted">Reject wajah: ' + esc(r.decision_note) + '</span>';
+    else if(r.decided_by_name && r.status !== 'pending')
+      extra = '<br><span class="muted">Faisla: ' + esc(r.decided_by_name) + '</span>';
+    html += '<tr>' + (showName ? '<td>' + esc(r.name) + '</td>' : '') +
+      '<td>' + esc(r.start_date) + ' se ' + esc(r.end_date) + '</td><td>' +
+      esc(r.days) + '</td><td>' + esc(LEAVE_TYPE_LABELS[r.leave_type] || r.leave_type) +
+      '</td><td>' + esc(r.reason || '—') + extra +
+      '</td><td><span class="badge ' + esc(r.status) + '">' + esc(r.status) +
+      '</span></td></tr>';
+  });
+  return html + '</table>';
+}
+function loadLeave(){
+  return api('/api/leave').then(function(r){
+    if(!r.ok){
+      $('myLeaveList').textContent = 'Leave requests load nahi hueen.';
+      $('upcomingLeaveList').textContent = '—';
+      return;
+    }
+    var rows = r.data.leave_requests || [];
+    var today = isoDate(new Date());
+    var mine = rows.filter(function(x){ return me && x.user_id === me.id; });
+    $('myLeaveList').innerHTML = mine.length ? leaveTable(mine, false) :
+      'Abhi koi leave request nahi bheji.';
+    var upcoming = rows.filter(function(x){
+      return x.status === 'approved' && String(x.end_date) >= today;
+    }).sort(function(a, b){ return String(a.start_date) < String(b.start_date) ? -1 : 1; });
+    $('upcomingLeaveList').innerHTML = upcoming.length ?
+      leaveTable(upcoming, isManager()) : 'Aane wali koi approved chhutti nahi.';
+    var pending = rows.filter(function(x){ return x.status === 'pending'; });
+    $('leavePendingBox').classList.toggle('hidden', !isManager());
+    if(isManager()){
+      $('leavePendingCount').textContent = pending.length ? '(' + pending.length + ')' : '';
+      if(!pending.length){
+        $('leavePendingList').textContent = 'Koi pending leave request nahi.';
+      } else {
+        var html = '<table><tr><th>Employee</th><th>Tareekh</th><th>Din</th>' +
+          '<th>Type</th><th>Wajah</th><th></th></tr>';
+        pending.forEach(function(row){
+          html += '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.start_date) +
+            ' se ' + esc(row.end_date) + '</td><td>' + esc(row.days) + '</td><td>' +
+            esc(LEAVE_TYPE_LABELS[row.leave_type] || row.leave_type) + '</td><td>' +
+            esc(row.reason || '—') + '</td><td>' +
+            '<button class="small" data-leave-approve="' + row.id + '">Approve</button> ' +
+            '<button class="small danger" data-leave-reject="' + row.id + '">Reject</button>' +
+            '</td></tr>';
+        });
+        $('leavePendingList').innerHTML = html + '</table>';
+        function decideLeave(id, decision){
+          var note = '';
+          if(decision === 'rejected'){
+            note = window.prompt('Reject karne ki wajah likho (employee ko nazar aayegi):');
+            if(note === null) return;
+            note = note.trim();
+            if(!note){ setMsg('leaveMsg', 'Reject ke liye wajah lazmi hai.', false); return; }
+          }
+          api('/api/leave/' + id, {method:'POST', body:{decision:decision, note:note}})
+            .then(function(rr){
+              if(rr.ok){ setMsg('leaveMsg', 'Faisla ho gaya: ' + decision, true); loadLeave(); }
+              else setMsg('leaveMsg', 'Masla: ' + (rr.data.error || rr.status), false);
+            });
+        }
+        Array.prototype.forEach.call(document.querySelectorAll('[data-leave-approve]'), function(b){
+          b.onclick = function(){ decideLeave(b.getAttribute('data-leave-approve'), 'approved'); }; });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-leave-reject]'), function(b){
+          b.onclick = function(){ decideLeave(b.getAttribute('data-leave-reject'), 'rejected'); }; });
+      }
+    }
+  }).catch(function(){ $('myLeaveList').textContent = 'Leave requests load nahi hueen.'; });
+}
+$('leaveStart').addEventListener('change', updateLeaveDays);
+$('leaveEnd').addEventListener('change', updateLeaveDays);
+$('leaveBtn').onclick = function(){
+  var start = $('leaveStart').value, end = $('leaveEnd').value;
+  var days = leaveDaysCount(start, end);
+  if(!start || !end){ setMsg('leaveMsg', 'Dono tareekhen chuno.', false); return; }
+  if(days === null || days < 1){
+    setMsg('leaveMsg', 'Aakhri tareekh shuru tareekh se pehle nahi ho sakti.', false); return;
+  }
+  $('leaveBtn').disabled = true;
+  api('/api/leave', {method:'POST', body:{start_date:start, end_date:end,
+      leave_type:$('leaveType').value, reason:$('leaveReason').value.trim()}})
+    .then(function(r){
+      $('leaveBtn').disabled = false;
+      if(r.ok){
+        setMsg('leaveMsg', 'Leave request bhej di gayi (' + days +
+          ' din). Manager ke faislay ka intezaar karo.', true);
+        $('leaveReason').value = '';
+        loadLeave();
+      } else setMsg('leaveMsg', 'Masla: ' + (r.data.error || r.status), false);
+    })
+    .catch(function(){
+      $('leaveBtn').disabled = false;
+      setMsg('leaveMsg', 'Server tak nahi pahuncha, dobara try karo.', false);
+    });
+};
 
 function loadAttendance(){
   return api('/api/attendance?date=' + isoDate(new Date())).then(function(r){
@@ -1243,6 +1407,70 @@ def payroll_report(db, company_id, d_from, d_to):
             "rows": out, "totals": total_list}
 
 
+# ---------- leave requests ----------
+LEAVE_TYPES = ("sick", "casual", "annual", "other")
+LEAVE_STATUSES = ("pending", "approved", "rejected")
+LEAVE_MAX_DAYS = 180
+_leave_schema_ready = False
+
+
+def ensure_leave_schema(db):
+    """Self-migration: leave_requests table/columns if missing.
+
+    The table already exists on Neon (id, user_id, start_date, end_date,
+    reason, status, created_at); only the newer columns are added.
+    """
+    global _leave_schema_ready
+    if _leave_schema_ready:
+        return
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS leave_requests ("
+        " id SERIAL PRIMARY KEY,"
+        " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+        " start_date DATE NOT NULL,"
+        " end_date DATE NOT NULL,"
+        " leave_type TEXT NOT NULL DEFAULT 'casual',"
+        " reason TEXT,"
+        " status TEXT NOT NULL DEFAULT 'pending'"
+        " CHECK (status IN ('pending','approved','rejected')),"
+        " decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+        " decision_note TEXT,"
+        " decided_at TIMESTAMPTZ,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+    for col, ddl in (
+            ("leave_type", "TEXT NOT NULL DEFAULT 'casual'"),
+            ("decided_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+            ("decision_note", "TEXT"),
+            ("decided_at", "TIMESTAMPTZ")):
+        db.execute("ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS %s %s"
+                   % (col, ddl))
+    _leave_schema_ready = True
+
+
+def _as_date(value):
+    """date/datetime/'YYYY-MM-DD...' -> date, or None if unparsable."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def leave_row_out(row):
+    """Leave row with ISO dates + inclusive day count for the API."""
+    out = dict(row)
+    start, end = _as_date(row.get("start_date")), _as_date(row.get("end_date"))
+    if start:
+        out["start_date"] = start.isoformat()
+    if end:
+        out["end_date"] = end.isoformat()
+    out["days"] = (end - start).days + 1 if start and end else None
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1560,6 +1788,113 @@ class Handler(BaseHTTPRequestHandler):
                 if not rows:
                     return self._send(404, {"error": "entry not found"})
                 return self._send(200, {"entry": rows[0]})
+
+            if path == "/api/leave" and method == "POST":
+                start = _as_date(body.get("start_date"))
+                end = _as_date(body.get("end_date"))
+                if not start or not end:
+                    return self._send(400, {"error": "start_date and end_date"
+                                                     " (YYYY-MM-DD) required"})
+                if end < start:
+                    return self._send(400, {"error": "end_date start_date se"
+                                                     " pehle nahi ho sakti"})
+                days = (end - start).days + 1
+                if days > LEAVE_MAX_DAYS:
+                    return self._send(400, {"error": "leave zyada lambi hai"
+                                                     " (max %d din)" % LEAVE_MAX_DAYS})
+                leave_type = str(body.get("leave_type") or body.get("type")
+                                 or "casual").strip().lower()
+                if leave_type not in LEAVE_TYPES:
+                    return self._send(400, {"error": "leave_type must be"
+                                                     " sick|casual|annual|other"})
+                reason = str(body.get("reason") or body.get("note")
+                             or "").strip()[:500] or None
+                ensure_leave_schema(db)
+                # Saaf rule: pending/approved leave se overlap mana hai.
+                clash = db.query_one(
+                    "SELECT id, start_date, end_date, status FROM leave_requests"
+                    " WHERE user_id=%s AND status IN ('pending','approved')"
+                    " AND start_date <= %s AND end_date >= %s"
+                    " ORDER BY start_date LIMIT 1",
+                    (uid, end.isoformat(), start.isoformat()))
+                if clash:
+                    return self._send(400, {
+                        "error": "in tareekhon mein pehle se %s leave hai"
+                                 " (%s se %s) — pehle us ka faisla ho jaye"
+                                 % (clash["status"],
+                                    _as_date(clash["start_date"]),
+                                    _as_date(clash["end_date"]))})
+                row = db.query_one(
+                    "INSERT INTO leave_requests"
+                    " (user_id, start_date, end_date, leave_type, reason)"
+                    " VALUES (%s,%s,%s,%s,%s)"
+                    " RETURNING id, user_id, start_date, end_date, leave_type,"
+                    " reason, status, created_at",
+                    (uid, start.isoformat(), end.isoformat(), leave_type, reason))
+                return self._send(201, {"leave": leave_row_out(row)})
+
+            if path == "/api/leave" and method == "GET":
+                status = q.get("status")
+                if status and status not in LEAVE_STATUSES:
+                    return self._send(400, {"error": "status must be"
+                                                     " pending|approved|rejected"})
+                ensure_leave_schema(db)
+                sql = ("SELECT lr.id, lr.user_id, u.name, u.email,"
+                       " lr.start_date, lr.end_date, lr.leave_type, lr.reason,"
+                       " lr.status, lr.decided_by, d.name AS decided_by_name,"
+                       " lr.decision_note, lr.decided_at, lr.created_at"
+                       " FROM leave_requests lr"
+                       " JOIN users u ON u.id = lr.user_id"
+                       " LEFT JOIN users d ON d.id = lr.decided_by"
+                       " WHERE u.company_id=%s")
+                params = [cid]
+                if role not in MANAGER_ROLES:
+                    sql += " AND lr.user_id=%s"
+                    params.append(uid)
+                if status:
+                    sql += " AND lr.status=%s"
+                    params.append(status)
+                sql += " ORDER BY lr.start_date DESC, lr.id DESC LIMIT 200"
+                rows = [leave_row_out(r) for r in db.query(sql, params)]
+                return self._send(200, {"leave_requests": rows})
+
+            m = re.match(r"^/api/leave/(\d+)$", path)
+            if m and method == "POST":
+                if role not in MANAGER_ROLES:
+                    return self._send(403, {"error": "manager+ only"})
+                decision = body.get("decision")
+                if decision not in ("approved", "rejected"):
+                    return self._send(400, {"error": "decision must be approved|rejected"})
+                note = str(body.get("note") or body.get("reason")
+                           or "").strip()[:500] or None
+                if decision == "rejected" and not note:
+                    return self._send(400, {"error": "reject karne ki wajah likho"})
+                ensure_leave_schema(db)
+                target = db.query_one(
+                    "SELECT lr.id, lr.user_id, lr.status FROM leave_requests lr"
+                    " JOIN users u ON u.id = lr.user_id"
+                    " WHERE lr.id=%s AND u.company_id=%s",
+                    (int(m.group(1)), cid))
+                if not target:
+                    return self._send(404, {"error": "leave request not found"})
+                if target["user_id"] == uid and role != "owner":
+                    return self._send(403, {"error": "apni leave request khud"
+                                                     " approve/reject nahi kar sakte"})
+                if target["status"] != "pending":
+                    return self._send(409, {"error": "is request ka faisla"
+                                                     " pehle ho chuka hai"})
+                rows = db.execute(
+                    "UPDATE leave_requests SET status=%s, decided_by=%s,"
+                    " decision_note=%s, decided_at=%s"
+                    " WHERE id=%s AND status='pending'"
+                    " RETURNING id, user_id, start_date, end_date, leave_type,"
+                    " reason, status, decided_by, decision_note, decided_at",
+                    (decision, uid, note, datetime.now(timezone.utc),
+                     int(m.group(1))))
+                if not rows:
+                    return self._send(409, {"error": "is request ka faisla"
+                                                     " pehle ho chuka hai"})
+                return self._send(200, {"leave": leave_row_out(rows[0])})
 
             if path == "/api/payroll/rates" and method == "GET":
                 if role not in ADMIN_ROLES:
