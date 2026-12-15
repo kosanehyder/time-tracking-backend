@@ -26,6 +26,15 @@ Endpoints (JSON; all except /health and /api/login need
   POST /api/screenshots                {image_url|image_base64, taken_at, ...}
   GET  /api/screenshots?limit=12       (manager+ company, else own only)
   GET  /api/reports/hours?from=YYYY-MM-DD&to=YYYY-MM-DD&group=day|week&user_id=
+  GET  /api/reports/summary?from&to[&user_id][&format=csv]
+                                        hours report: per employee/project/
+                                        roz ke total (manager+ sab, employee
+                                        sirf apna; sirf approved time)
+  GET  /api/reports/productivity?from&to[&user_id][&format=csv]
+                                        activity % + app usage se productive/
+                                        unproductive andaza (naam se)
+  GET  /api/reports/attendance?month=YYYY-MM[&user_id][&format=csv]
+                                        hazir/chhutti/ghair-hazir din
   GET  /api/approvals                  (manager+) pending manual entries
   POST /api/approvals/<entry_id>       {decision: approved|rejected}
   POST /api/attendance/clock-in        POST /api/attendance/clock-out
@@ -42,9 +51,12 @@ Endpoints (JSON; all except /health and /api/login need
   POST /api/leave/<id>                 (manager+) {decision, note}
                                         reject par note lazmi hai
 """
+import csv
+import io
 import json
 import os
 import re
+import traceback
 from datetime import datetime, timezone, date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -170,11 +182,18 @@ button.small{padding:7px 13px;margin-top:0;font-size:13px;min-height:32px}
 .msg{margin-top:12px;font-size:14px;white-space:pre-wrap}
 .msg.err{color:var(--red)} .msg.ok{color:var(--accent-dark)}
 .timer-card .msg.ok{color:#5eead4} .timer-card .msg.err{color:#fca5a5}
-.table-wrap,#employeesTable,#projectsList,#reportTable,#approvalsList,#attendanceList,#payrollRatesTable,#payrollReportTable,#leavePendingList,#myLeaveList,#upcomingLeaveList{overflow-x:auto}
+.table-wrap,#employeesTable,#projectsList,#approvalsList,#attendanceList,#payrollRatesTable,#payrollReportTable,#leavePendingList,#myLeaveList,#upcomingLeaveList{overflow-x:auto}
 .payroll-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
 .payroll-controls>div{flex:1;min-width:150px}
 .payroll-controls label{margin-top:0}
 .payroll-controls button{margin-top:0}
+.preset-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.preset-row button{margin-top:0}
+.preset-row button.active-preset{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:700}
+#reportEmployees,#reportProjects,#reportDaily,#productivityTable,#productivityApps,#attendanceReportTable{overflow-x:auto}
+.badge.productive{background:#ccfbf1;color:#115e59}
+.badge.neutral{background:#e2e8f0;color:#475569}
+.badge.unproductive{background:#fee2e2;color:#991b1b}
 td input.rate-input{width:120px;min-height:36px;padding:7px 10px}
 td input.currency-input{width:76px;min-height:36px;padding:7px 10px;text-transform:uppercase}
 tr.total-row td{font-weight:750;background:#f0fdfa;border-top:2px solid var(--border)}
@@ -295,7 +314,7 @@ body.modal-open{overflow:hidden}
         <a href="#dashboard" data-nav="dashboard" class="active"><span class="ico">▦</span> Dashboard</a>
         <a href="#timer" data-nav="timer"><span class="ico">◷</span> Mera Timer</a>
         <a href="#attendance" data-nav="attendance"><span class="ico">✓</span> Attendance</a>
-        <a href="#reports" data-nav="reports"><span class="ico">▥</span> Hours Report</a>
+        <a href="#reports" data-nav="reports"><span class="ico">▥</span> Reports</a>
         <a href="#approvals" data-nav="approvals" id="approvalsNav" class="hidden"><span class="ico">☑</span> Approvals</a>
         <a href="#leave" data-nav="leave"><span class="ico">✈</span> Leave</a>
         <a href="#screenshots" data-nav="screenshots"><span class="ico">▣</span> Screenshots</a>
@@ -364,6 +383,12 @@ body.modal-open{overflow:hidden}
           <div id="overviewReport" class="muted">Load ho raha hai...</div>
           <a class="summary-link" href="#reports">Poori report dekho →</a>
         </div>
+        <div class="card hidden" id="overviewProductivityCard">
+          <h2>Productivity — Khulasa</h2>
+          <div class="card-sub">Is haftay tracker activity aur productive waqt (andaza)</div>
+          <div id="overviewProductivity" class="muted">Load ho raha hai...</div>
+          <a class="summary-link" href="#reports">Poori productivity report dekho →</a>
+        </div>
       </div>
       </section>
 
@@ -414,12 +439,68 @@ body.modal-open{overflow:hidden}
         </div>
       </section>
 
-      <!-- HOURS REPORT -->
+      <!-- REPORTS — hours, productivity, attendance -->
       <section class="page-section" id="section-reports" data-section="reports">
       <div class="card" id="reportSection">
-        <h2>Hours Report — Aaj aur Is Haftay</h2>
-        <div class="card-sub">Har employee ke approved hours</div>
-        <div id="reportTable" class="muted">Load ho raha hai...</div>
+        <h2>Reports</h2>
+        <div class="card-sub">Date range chuno — hours, productivity aur
+        attendance report usi range ki banegi. Sirf approved time ginna jata hai.</div>
+        <div class="preset-row" id="reportPresets">
+          <button type="button" class="ghost small" data-preset="today">Aaj</button>
+          <button type="button" class="ghost small" data-preset="week">Is haftay</button>
+          <button type="button" class="ghost small" data-preset="month">Is mahine</button>
+          <button type="button" class="ghost small" data-preset="custom">Apni range</button>
+        </div>
+        <div class="payroll-controls">
+          <div><label for="reportFrom">From</label><input id="reportFrom" type="date"></div>
+          <div><label for="reportTo">To</label><input id="reportTo" type="date"></div>
+          <button id="reportRunBtn">Report chalao</button>
+          <button id="reportHoursCsvBtn" class="ghost">Hours CSV</button>
+          <button id="reportProductivityCsvBtn" class="ghost">Productivity CSV</button>
+        </div>
+        <div id="reportMsg" class="msg"></div>
+        <div class="kpis" id="reportKpis"></div>
+
+        <h2 style="margin-top:6px">Roz ke Total Hours</h2>
+        <div class="card-sub">Har din kul kitna approved kaam hua (sab employees)</div>
+        <div id="reportDaily" class="muted">Load ho raha hai...</div>
+
+        <h2 style="margin-top:24px">Employee ke Hours</h2>
+        <div class="card-sub">Naam par click karo — us employee ki poori detail popup mein khulegi</div>
+        <div id="reportEmployees" class="muted">Load ho raha hai...</div>
+
+        <h2 style="margin-top:24px">Project ke Hours</h2>
+        <div class="card-sub">Kis project par kitna waqt laga</div>
+        <div id="reportProjects" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card" id="productivitySection">
+        <h2>Productivity Report</h2>
+        <div class="card-sub">Desktop tracker ke activity % aur app usage se.
+        Productive/unproductive app ke naam se <b>andaza</b> hai — kaam wali
+        apps (Figma, VS Code, Excel) productive, social/video (YouTube,
+        Facebook, TikTok) unproductive, browser neutral gina jata hai kyunke
+        browser mein kaam bhi ho sakta hai.</div>
+        <div id="productivityTable" class="muted">Load ho raha hai...</div>
+        <h2 style="margin-top:24px">Sab se Zyada Istemal Hone Wali Apps</h2>
+        <div class="card-sub">Classification andaza hai, pakki haqeeqat nahi</div>
+        <div id="productivityApps" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card" id="attendanceReportSection">
+        <h2>Attendance Report</h2>
+        <div class="card-sub">Mahine ki hazri — hazir din, chhutti din aur
+        ghair hazir. Expected din Peer se Jumma (Mon-Fri) gine jate hain jo
+        guzar chuke hain; ghair hazir woh expected din hain jin par na hazri
+        hai na approved chhutti.</div>
+        <div class="payroll-controls">
+          <div><label for="attendanceMonth">Mahina</label>
+            <input id="attendanceMonth" type="month"></div>
+          <button id="attendanceReportBtn">Report chalao</button>
+          <button id="attendanceCsvBtn" class="ghost">Attendance CSV</button>
+        </div>
+        <div id="attendanceReportTable" class="muted">Load ho raha hai...</div>
+        <div id="attendanceReportMsg" class="msg"></div>
       </div>
       </section>
 
@@ -701,6 +782,7 @@ function showApp(){
   $('payrollSection').classList.toggle('hidden', !admin);
   $('payrollNav').classList.toggle('hidden', !admin);
   $('payrollNavMobile').classList.toggle('hidden', !admin);
+  initReportControls();
   restoreTimer();
   /* Hash (#payroll waghera) ya aakhri section — refresh par wohi khule */
   showSection(sectionFromHash() ||
@@ -720,7 +802,8 @@ function logout(){
 
 function loadAll(){
   loadEmployees(); loadProjects(); loadReport(); loadApprovals(); loadAttendance();
-  loadScreenshots(); loadLeave();
+  loadScreenshots(); loadLeave(); loadReports(); loadAttendanceReport();
+  loadProductivityOverview();
   if(isAdmin()) loadPayroll();
 }
 
@@ -729,7 +812,7 @@ function loadAll(){
    #leave #screenshots #employees #projects #payroll */
 var SECTION_TITLES = {
   dashboard:'Dashboard', timer:'Mera Timer', attendance:'Attendance',
-  reports:'Hours Report', approvals:'Approvals', leave:'Leave (Chhutti)',
+  reports:'Reports', approvals:'Approvals', leave:'Leave (Chhutti)',
   screenshots:'Screenshots', employees:'Employees', projects:'Projects',
   payroll:'Payroll'
 };
@@ -755,10 +838,10 @@ function sectionAllowed(name){
 }
 function refreshSection(name){
   /* Section badalte hi us ka data taaza — sirf wohi loader, slow nahi */
-  if(name === 'dashboard'){ loadReport(); loadAttendance(); loadApprovals(); }
+  if(name === 'dashboard'){ loadReport(); loadAttendance(); loadApprovals(); loadProductivityOverview(); }
   else if(name === 'timer'){ loadProjects(); }
   else if(name === 'attendance'){ loadAttendance(); }
-  else if(name === 'reports'){ loadReport(); }
+  else if(name === 'reports'){ loadReports(); loadAttendanceReport(); }
   else if(name === 'approvals'){ loadApprovals(); }
   else if(name === 'leave'){ loadLeave(); }
   else if(name === 'screenshots'){ loadScreenshots(); }
@@ -1078,7 +1161,7 @@ function loadReport(){
   var monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   var path = '/api/reports/hours?from=' + isoDate(monday) + '&to=' + isoDate(now) + '&group=day';
   return api(path).then(function(r){
-    if(!r.ok){ $('reportTable').textContent = 'Report load nahi hui.'; return; }
+    if(!r.ok){ $('overviewReport').textContent = 'Report load nahi hui.'; return; }
     var rows = r.data.report || [];
     var today = isoDate(now), perUser = {}, todayTotal = 0, weekTotal = 0;
     rows.forEach(function(row){
@@ -1092,7 +1175,6 @@ function loadReport(){
     var list = Object.keys(perUser).map(function(k){ return perUser[k]; })
       .sort(function(a,b){ return b.week - a.week; });
     if(!list.length){
-      $('reportTable').textContent = 'Is haftay abhi koi approved time nahi.';
       $('overviewReport').textContent = 'Is haftay abhi koi approved time nahi.';
       return;
     }
@@ -1101,17 +1183,8 @@ function loadReport(){
         return '<tr><td>' + empLink(u.id, u.name) + '</td><td>' +
           fmtHours(u.today) + '</td><td>' + fmtHours(u.week) + '</td></tr>';
       }).join('') + '</table>';
-    var max = Math.max.apply(null, list.map(function(u){ return u.week; }).concat([1]));
-    var html = '<table><tr><th>Employee</th><th>Aaj</th><th>Is haftay</th><th></th></tr>';
-    list.forEach(function(u){
-      html += '<tr><td>' + empLink(u.id, u.name) + '</td><td>' + fmtHours(u.today) + '</td><td>' +
-        fmtHours(u.week) + '</td><td><div class="bar"><i style="width:' +
-        Math.round(u.week / max * 100) + '%"></i></div></td></tr>';
-    });
-    $('reportTable').innerHTML = html + '</table>';
     bindEmpLinks();
   }).catch(function(){
-    $('reportTable').textContent = 'Report load nahi hui.';
     $('overviewReport').textContent = 'Report load nahi hui.';
   });
 }
@@ -1343,6 +1416,313 @@ $('shotBlurToggle').onchange = function(){
     el.classList.toggle('blurred', blur);
   });
 };
+
+/* Reports — hours, productivity, attendance (date range ke saath) */
+var reportPreset = 'week';
+var hoursReportCache = null;
+var productivityReportCache = null;
+var attendanceReportCache = null;
+
+function mondayOf(d){
+  var m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  return m;
+}
+function setReportPreset(name){
+  reportPreset = name;
+  var now = new Date(), from = null, to = isoDate(now);
+  if(name === 'today') from = to;
+  else if(name === 'week') from = isoDate(mondayOf(now));
+  else if(name === 'month') from = isoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  if(from){ $('reportFrom').value = from; $('reportTo').value = to; }
+  Array.prototype.forEach.call(
+    document.querySelectorAll('#reportPresets [data-preset]'), function(b){
+      b.classList.toggle('active-preset',
+        b.getAttribute('data-preset') === name);
+    });
+}
+function initReportControls(){
+  var now = new Date();
+  if(!$('reportFrom').value) setReportPreset('week');
+  if(!$('attendanceMonth').value)
+    $('attendanceMonth').value = now.getFullYear() + '-' + pad(now.getMonth()+1);
+}
+function reportRange(){
+  var from = $('reportFrom').value, to = $('reportTo').value;
+  if(!from || !to || to < from) return null;
+  return {from: from, to: to};
+}
+function loadReports(){
+  initReportControls();
+  var range = reportRange();
+  if(!range){
+    setMsg('reportMsg', 'Date range sahi chuno — To, From se pehle nahi ho sakta.', false);
+    return Promise.resolve();
+  }
+  setMsg('reportMsg', '', true);
+  var qs = '?from=' + encodeURIComponent(range.from) +
+           '&to=' + encodeURIComponent(range.to);
+  return Promise.all([
+    api('/api/reports/summary' + qs).then(function(r){
+      if(!r.ok){
+        $('reportEmployees').textContent =
+          'Hours report load nahi hui: ' + (r.data.error || r.status);
+        return;
+      }
+      hoursReportCache = r.data;
+      renderHoursReport(r.data);
+    }).catch(function(){
+      $('reportEmployees').textContent = 'Hours report load nahi hui.';
+    }),
+    api('/api/reports/productivity' + qs).then(function(r){
+      if(!r.ok){
+        $('productivityTable').textContent =
+          'Productivity report load nahi hui: ' + (r.data.error || r.status);
+        return;
+      }
+      productivityReportCache = r.data;
+      renderProductivityReport(r.data);
+    }).catch(function(){
+      $('productivityTable').textContent = 'Productivity report load nahi hui.';
+    })
+  ]);
+}
+function renderHoursReport(d){
+  var emps = d.employees || [], projs = d.projects || [], daily = d.daily || [];
+  var prod = productivityReportCache;
+  var kpis = [
+    ['Kul Hours', Number(d.total_hours || 0).toFixed(2) + 'h',
+     esc(d.from) + ' se ' + esc(d.to) + ' tak'],
+    ['Employees', emps.length, 'Report mein shamil'],
+    ['Projects', projs.length, 'Jin par kaam hua'],
+    ['Average Activity',
+     (prod && prod.avg_activity_percent != null)
+       ? prod.avg_activity_percent + '%' : '—',
+     (prod && prod.has_data) ? 'Tracker screenshots se'
+                             : 'Tracker data aayega to dikhega']
+  ];
+  $('reportKpis').innerHTML = kpis.map(function(k){
+    return '<div class="kpi"><div class="l">' + esc(k[0]) +
+      '</div><div class="n teal num">' + esc(k[1]) +
+      '</div><div class="hint">' + k[2] + '</div></div>';
+  }).join('');
+
+  var maxDay = Math.max.apply(null, daily.map(function(x){
+    return x.seconds || 0; }).concat([1]));
+  $('reportDaily').innerHTML = daily.length ?
+    '<div class="daily-chart">' + daily.map(function(x){
+      var h = Math.max(2, Math.round((x.seconds || 0) / maxDay * 82));
+      return '<div class="col" title="' + esc(x.date) + ': ' +
+        Number(x.hours || 0).toFixed(2) + 'h (' + x.employees +
+        ' employees)"><i style="height:' + h + 'px"></i><span>' +
+        esc(String(x.date).slice(8)) + '</span></div>';
+    }).join('') + '</div>' : 'Is range mein koi din nahi.';
+
+  var maxEmp = Math.max.apply(null, emps.map(function(u){
+    return u.seconds || 0; }).concat([1]));
+  $('reportEmployees').innerHTML = emps.length ?
+    '<table><tr><th>Employee</th><th>Hours</th><th>Entries</th>' +
+    '<th>Kaam walay Din</th><th>Rozana Average</th><th></th></tr>' +
+    emps.map(function(u){
+      return '<tr><td>' + empLink(u.user_id, u.name) +
+        '<div class="muted">' + esc(u.email || '') + '</div></td>' +
+        '<td class="num">' + Number(u.hours || 0).toFixed(2) + 'h</td>' +
+        '<td>' + u.entries + '</td><td>' + u.working_days + '</td>' +
+        '<td class="num">' +
+        Number(u.avg_hours_per_working_day || 0).toFixed(2) + 'h</td>' +
+        '<td><div class="bar"><i style="width:' +
+        Math.round((u.seconds || 0) / maxEmp * 100) + '%"></i></div></td></tr>';
+    }).join('') +
+    '<tr class="total-row"><td>Total</td><td class="num">' +
+    Number(d.total_hours || 0).toFixed(2) + 'h</td><td colspan="4"></td></tr></table>'
+    : 'Is range mein koi employee nahi.';
+
+  var maxProj = Math.max.apply(null, projs.map(function(p){
+    return p.seconds || 0; }).concat([1]));
+  $('reportProjects').innerHTML = projs.length ?
+    '<table><tr><th>Project</th><th>Hours</th><th>Entries</th>' +
+    '<th>Employees</th><th></th></tr>' +
+    projs.map(function(p){
+      return '<tr><td>' + esc(p.name) + '</td><td class="num">' +
+        Number(p.hours || 0).toFixed(2) + 'h</td><td>' + p.entries +
+        '</td><td>' + p.employees + '</td>' +
+        '<td><div class="bar"><i style="width:' +
+        Math.round((p.seconds || 0) / maxProj * 100) + '%"></i></div></td></tr>';
+    }).join('') + '</table>'
+    : 'Is range mein kisi project par approved time nahi.';
+  bindEmpLinks();
+}
+function classBadge(label){
+  var text = {productive:'Productive', neutral:'Neutral',
+              unproductive:'Unproductive'}[label] || label;
+  return '<span class="badge ' + esc(label) + '">' + esc(text) + '</span>';
+}
+function renderProductivityReport(d){
+  if(!d.has_data){
+    $('productivityTable').innerHTML =
+      'Abhi productivity data nahi hai. Desktop tracker se screenshots ' +
+      'aur app usage aayega to yahan har employee ki average activity ' +
+      'aur productive waqt nazar aayega.';
+    $('productivityApps').textContent = 'Abhi koi app usage data nahi.';
+    if(hoursReportCache) renderHoursReport(hoursReportCache);
+    return;
+  }
+  var emps = d.employees || [];
+  $('productivityTable').innerHTML =
+    '<p style="margin:0 0 12px">Sab ki average activity: <b>' +
+    (d.avg_activity_percent == null ? '—' : d.avg_activity_percent + '%') +
+    '</b> &nbsp;•&nbsp; Productive waqt: <b>' +
+    (d.productive_percent == null ? '—' : d.productive_percent + '%') +
+    '</b> &nbsp;•&nbsp; Unproductive: <b>' +
+    (d.unproductive_percent == null ? '—' : d.unproductive_percent + '%') +
+    '</b> <span class="muted">(andaza, app ke naam se)</span></p>' +
+    '<table><tr><th>Employee</th><th>Average Activity</th>' +
+    '<th>App Waqt</th><th>Productive</th><th>Unproductive</th>' +
+    '<th>Top Apps</th></tr>' +
+    emps.map(function(u){
+      var apps = (u.top_apps || []).map(function(a){
+        return esc(a.app_name) + ' ' + Number(a.hours || 0).toFixed(2) +
+          'h ' + classBadge(a.classification);
+      }).join('<br>');
+      return '<tr><td>' + empLink(u.user_id, u.name) + '</td>' +
+        '<td class="num">' + (u.avg_activity_percent == null ? '—'
+          : u.avg_activity_percent + '%') +
+        (u.activity_samples ? '<div class="muted">' + u.activity_samples +
+          ' samples</div>' : '') + '</td>' +
+        '<td class="num">' + Number(u.app_hours || 0).toFixed(2) + 'h</td>' +
+        '<td class="num">' + (u.productive_percent == null ? '—'
+          : u.productive_percent + '%') + '</td>' +
+        '<td class="num">' + (u.unproductive_percent == null ? '—'
+          : u.unproductive_percent + '%') + '</td>' +
+        '<td>' + (apps || '—') + '</td></tr>';
+    }).join('') + '</table>';
+  var apps = d.top_apps || [];
+  var maxApp = Math.max.apply(null, apps.map(function(a){
+    return a.seconds || 0; }).concat([1]));
+  $('productivityApps').innerHTML = apps.length ?
+    '<table><tr><th>App</th><th>Waqt</th><th>Employees</th>' +
+    '<th>Classification (andaza)</th><th></th></tr>' +
+    apps.map(function(a){
+      return '<tr><td>' + esc(a.app_name) + '</td><td class="num">' +
+        Number(a.hours || 0).toFixed(2) + 'h</td><td>' + a.employees +
+        '</td><td>' + classBadge(a.classification) + '</td>' +
+        '<td><div class="bar"><i style="width:' +
+        Math.round((a.seconds || 0) / maxApp * 100) + '%"></i></div></td></tr>';
+    }).join('') + '</table>'
+    : 'Abhi koi app usage data nahi.';
+  bindEmpLinks();
+  if(hoursReportCache) renderHoursReport(hoursReportCache);
+}
+function loadAttendanceReport(){
+  initReportControls();
+  var month = $('attendanceMonth').value;
+  if(!/^\d{4}-\d{2}$/.test(month)){
+    setMsg('attendanceReportMsg', 'Mahina chuno.', false);
+    return Promise.resolve();
+  }
+  setMsg('attendanceReportMsg', '', true);
+  return api('/api/reports/attendance?month=' + encodeURIComponent(month))
+    .then(function(r){
+      var box = $('attendanceReportTable');
+      if(!r.ok){
+        box.textContent = 'Attendance report load nahi hui: ' +
+          (r.data.error || r.status);
+        return;
+      }
+      attendanceReportCache = r.data;
+      var rows = r.data.employees || [];
+      box.innerHTML = rows.length ?
+        '<table><tr><th>Employee</th><th>Hazir Din</th><th>Late</th>' +
+        '<th>Chhutti Din</th><th>Ghair Hazir</th><th>Expected Din</th></tr>' +
+        rows.map(function(u){
+          return '<tr><td>' + empLink(u.user_id, u.name) + '</td><td>' +
+            u.present_days + '</td><td>' + u.late_days + '</td><td>' +
+            u.leave_days + '</td><td>' + u.absent_days + '</td><td>' +
+            u.expected_days + '</td></tr>';
+        }).join('') + '</table>' +
+        '<p class="muted" style="margin-top:10px">' + esc(r.data.from) +
+        ' se ' + esc(r.data.to) + ' tak. ' + esc(r.data.note || '') + '</p>'
+        : 'Is mahine koi employee nahi.';
+      bindEmpLinks();
+    }).catch(function(){
+      $('attendanceReportTable').textContent = 'Attendance report load nahi hui.';
+    });
+}
+function loadProductivityOverview(){
+  var now = new Date();
+  var qs = '?from=' + isoDate(mondayOf(now)) + '&to=' + isoDate(now);
+  return api('/api/reports/productivity' + qs).then(function(r){
+    var card = $('overviewProductivityCard');
+    if(!r.ok || !r.data.has_data){ card.classList.add('hidden'); return; }
+    card.classList.remove('hidden');
+    var d = r.data;
+    var top = (d.employees || []).filter(function(u){
+      return u.avg_activity_percent != null; })[0];
+    $('overviewProductivity').innerHTML =
+      '<p style="margin:0 0 8px">Is haftay average activity <b>' +
+      (d.avg_activity_percent == null ? '—' : d.avg_activity_percent + '%') +
+      '</b> hai, productive waqt <b>' +
+      (d.productive_percent == null ? '—' : d.productive_percent + '%') +
+      '</b> <span class="muted">(andaza)</span>.</p>' +
+      (top ? '<div>Sab se zyada activity: ' + empLink(top.user_id, top.name) +
+        ' <span class="muted">' + top.avg_activity_percent + '%</span></div>' : '');
+    bindEmpLinks();
+  }).catch(function(){ $('overviewProductivityCard').classList.add('hidden'); });
+}
+function downloadReportCsv(path, filename, msgId){
+  setMsg(msgId, 'CSV ban raha hai...', true);
+  var headers = {};
+  if(token) headers['Authorization'] = 'Bearer ' + token;
+  return fetch(path, {headers: headers}).then(function(r){
+    if(!r.ok) throw new Error('status ' + r.status);
+    return r.blob();
+  }).then(function(blob){
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    setMsg(msgId, 'CSV download ho gaya.', true);
+  }).catch(function(){
+    setMsg(msgId, 'CSV download nahi hua, dobara try karo.', false);
+  });
+}
+Array.prototype.forEach.call(
+  document.querySelectorAll('#reportPresets [data-preset]'), function(b){
+    b.onclick = function(){
+      setReportPreset(b.getAttribute('data-preset'));
+      if(reportPreset !== 'custom') loadReports();
+    };
+  });
+$('reportFrom').addEventListener('change', function(){ setReportPreset('custom'); });
+$('reportTo').addEventListener('change', function(){ setReportPreset('custom'); });
+$('reportRunBtn').onclick = loadReports;
+$('reportHoursCsvBtn').onclick = function(){
+  var range = reportRange();
+  if(!range){ setMsg('reportMsg', 'Date range sahi chuno.', false); return; }
+  downloadReportCsv('/api/reports/summary?format=csv&from=' + range.from +
+    '&to=' + range.to,
+    'hours-report-' + range.from + '-to-' + range.to + '.csv', 'reportMsg');
+};
+$('reportProductivityCsvBtn').onclick = function(){
+  var range = reportRange();
+  if(!range){ setMsg('reportMsg', 'Date range sahi chuno.', false); return; }
+  downloadReportCsv('/api/reports/productivity?format=csv&from=' + range.from +
+    '&to=' + range.to,
+    'productivity-report-' + range.from + '-to-' + range.to + '.csv',
+    'reportMsg');
+};
+$('attendanceReportBtn').onclick = loadAttendanceReport;
+$('attendanceMonth').addEventListener('change', loadAttendanceReport);
+$('attendanceCsvBtn').onclick = function(){
+  var month = $('attendanceMonth').value;
+  if(!/^\d{4}-\d{2}$/.test(month)){
+    setMsg('attendanceReportMsg', 'Mahina chuno.', false); return;
+  }
+  downloadReportCsv('/api/reports/attendance?format=csv&month=' + month,
+    'attendance-report-' + month + '.csv', 'attendanceReportMsg');
+};
+
 
 /* Payroll (owner/admin only) */
 var payrollRatesCache = [];
@@ -1862,11 +2242,11 @@ def parse_payroll_range(q):
         d_from = date.fromisoformat(raw_from)
         d_to = date.fromisoformat(raw_to)
     except ValueError:
-        return None, "from/to must be YYYY-MM-DD"
+        return None, "from/to tareekh YYYY-MM-DD ki shakal mein likho"
     if d_to < d_from:
-        return None, "to must not be before from"
+        return None, "To tareekh From se pehle nahi ho sakti"
     if (d_to - d_from).days > 366:
-        return None, "date range too large (max 366 days)"
+        return None, "Date range bohat bara hai (zyada se zyada 366 din)"
     return (d_from, d_to), None
 
 
@@ -1990,12 +2370,12 @@ def parse_detail_range(q):
     raw = (q.get("month") or date.today().strftime("%Y-%m")).strip()
     m = re.fullmatch(r"(\d{4})-(\d{2})", raw)
     if not m:
-        return None, "month must be YYYY-MM"
+        return None, "Mahina YYYY-MM ki shakal mein likho"
     year, month = int(m.group(1)), int(m.group(2))
     try:
         d_from = date(year, month, 1)
     except ValueError:
-        return None, "month must be YYYY-MM"
+        return None, "Mahina YYYY-MM ki shakal mein likho"
     d_to = (date(year + (month == 12), month % 12 + 1, 1)
             - timedelta(days=1))
     return (d_from, d_to, raw), None
@@ -2157,11 +2537,11 @@ def employee_detail(db, company_id, viewer_role, target_id, d_from, d_to):
             app_total += secs
             name = a.get("app_name") or "Unknown"
             apps[name] = apps.get(name, 0) + secs
-            if a.get("productivity") in ("productive", "neutral",
-                                         "unproductive"):
-                labelled += secs
-                if a["productivity"] == "productive":
-                    productive += secs
+            # Tracker label nahi bhejta — naam se andaza (classify_app)
+            label = classify_app(name, a.get("productivity"))
+            labelled += secs
+            if label == "productive":
+                productive += secs
         activity = {
             "avg_activity_percent": avg_activity,
             "app_seconds": app_total,
@@ -2214,6 +2594,501 @@ def employee_detail(db, company_id, viewer_role, target_id, d_from, d_to):
     return out
 
 
+
+# ---------- reports: hours / productivity / attendance ----------
+# Productivity classification app ke naam se ANDAZA hai (tracker label
+# nahi bhejta). List saaf rakhi hai taake client ko samjhaya ja sake:
+# kaam wali apps = productive, social/video/games = unproductive,
+# browser waghera = neutral (browser mein kaam bhi ho sakta hai).
+PRODUCTIVE_APP_KEYWORDS = (
+    "visual studio", "vscode", "code", "figma", "photoshop",
+    "illustrator", "premiere", "after effects", "indesign", "excel",
+    "word", "powerpoint", "sheets", "docs", "slides", "notion",
+    "jira", "trello", "asana", "slack", "teams", "zoom", "meet",
+    "outlook", "gmail", "terminal", "powershell", "git", "postman",
+    "android studio", "xcode", "blender", "autocad", "pycharm",
+    "intellij", "phpstorm", "sublime", "notepad++", "libreoffice",
+    "canva", "sketch", "xd", "coreldraw", "capcut", "davinci",
+)
+UNPRODUCTIVE_APP_KEYWORDS = (
+    "youtube", "facebook", "instagram", "tiktok", "twitter", "netflix",
+    "twitch", "reddit", "snapchat", "pinterest", "steam", "epic games",
+    "spotify", "vlc", "media player", "solitaire", "candy crush",
+    "pubg", "free fire", "roblox", "minecraft",
+)
+NEUTRAL_APP_KEYWORDS = (
+    "chrome", "firefox", "edge", "safari", "browser", "explorer",
+    "finder", "unknown", "settings", "whatsapp", "telegram",
+)
+
+
+def classify_app(app_name, stored=None):
+    """App productive/neutral/unproductive — stored label ho to wohi,
+    warna naam ke keywords se andaza (browser = neutral)."""
+    if stored in ("productive", "neutral", "unproductive"):
+        return stored
+    name = str(app_name or "").strip().lower()
+    if not name:
+        return "neutral"
+    # Unproductive pehle: "YouTube - Google Chrome" jaisi window title
+    # mein asal app YouTube hai, browser nahi.
+    for kw in UNPRODUCTIVE_APP_KEYWORDS:
+        if kw in name:
+            return "unproductive"
+    for kw in PRODUCTIVE_APP_KEYWORDS:
+        if kw in name:
+            return "productive"
+    for kw in NEUTRAL_APP_KEYWORDS:
+        if kw in name:
+            return "neutral"
+    return "neutral"
+
+
+def _visible_users(db, company_id, role, uid, target_id=None):
+    """Report mein kaun nazar aaye: manager+ sab, employee sirf khud.
+    target_id diya ho to sirf wohi employee (caller role check kare)."""
+    if target_id is not None:
+        return db.query(
+            "SELECT id, name, email, role FROM users"
+            " WHERE id=%s AND company_id=%s AND is_active=TRUE",
+            (target_id, company_id))
+    if role in MANAGER_ROLES:
+        return db.query(
+            "SELECT id, name, email, role FROM users"
+            " WHERE company_id=%s AND is_active=TRUE ORDER BY name",
+            (company_id,))
+    return db.query(
+        "SELECT id, name, email, role FROM users WHERE id=%s", (uid,))
+
+
+def _user_filter_sql(role, uid, target_id, column):
+    """(sql_fragment, params) — employee hamesha sirf apna data dekhe."""
+    if target_id is not None:
+        return " AND %s=%%s" % column, [target_id]
+    if role not in MANAGER_ROLES:
+        return " AND %s=%%s" % column, [uid]
+    return "", []
+
+
+def hours_report(db, company_id, role, uid, d_from, d_to, target_id=None):
+    """Date range ki hours report: per employee, per project, roz ke total.
+    Sirf approved time ginna jata hai."""
+    users = _visible_users(db, company_id, role, uid, target_id)
+    frag, extra = _user_filter_sql(role, uid, target_id, "te.user_id")
+    entries = db.query(
+        "SELECT te.user_id, te.project_id, p.name AS project_name,"
+        " te.started_at, te.duration_seconds"
+        " FROM time_entries te"
+        " JOIN users u ON u.id = te.user_id"
+        " LEFT JOIN projects p ON p.id = te.project_id"
+        " WHERE u.company_id=%s AND te.approval_status='approved'"
+        " AND te.duration_seconds IS NOT NULL"
+        " AND te.started_at >= %s"
+        " AND te.started_at < (%s::date + INTERVAL '1 day')" + frag +
+        " ORDER BY te.started_at",
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra)
+
+    per_user = {u["id"]: {"user_id": u["id"], "name": u["name"],
+                          "email": u["email"], "role": u["role"],
+                          "seconds": 0, "entries": 0, "days": set()}
+                for u in users}
+    projects = {}
+    daily = {}
+    day = d_from
+    while day <= d_to:
+        daily[day.isoformat()] = {"date": day.isoformat(), "seconds": 0,
+                                  "entries": 0, "users": set()}
+        day += timedelta(days=1)
+    total_seconds = 0
+    for e in entries:
+        secs = int(float(e.get("duration_seconds") or 0))
+        total_seconds += secs
+        started = _as_date(e.get("started_at"))
+        u = per_user.get(e.get("user_id"))
+        if u is None:  # inactive/removed user ka purana time bhi gin lo
+            u = per_user[e["user_id"]] = {
+                "user_id": e["user_id"], "name": "User %s" % e["user_id"],
+                "email": None, "role": None, "seconds": 0,
+                "entries": 0, "days": set()}
+        u["seconds"] += secs
+        u["entries"] += 1
+        if started:
+            u["days"].add(started.isoformat())
+            d = daily.get(started.isoformat())
+            if d is not None:
+                d["seconds"] += secs
+                d["entries"] += 1
+                d["users"].add(e.get("user_id"))
+        pname = e.get("project_name") or "Bina project"
+        proj = projects.setdefault(
+            pname, {"project_id": e.get("project_id"), "name": pname,
+                    "seconds": 0, "entries": 0, "users": set()})
+        proj["seconds"] += secs
+        proj["entries"] += 1
+        proj["users"].add(e.get("user_id"))
+
+    employee_rows = []
+    for u in per_user.values():
+        working = len(u["days"])
+        employee_rows.append({
+            "user_id": u["user_id"], "name": u["name"], "email": u["email"],
+            "role": u["role"], "seconds": u["seconds"],
+            "hours": round(u["seconds"] / 3600.0, 2),
+            "entries": u["entries"], "working_days": working,
+            "avg_hours_per_working_day": (
+                round(u["seconds"] / 3600.0 / working, 2) if working else 0)})
+    employee_rows.sort(key=lambda r: (-r["seconds"], r["name"] or ""))
+    project_rows = [{
+        "project_id": p["project_id"], "name": p["name"],
+        "seconds": p["seconds"], "hours": round(p["seconds"] / 3600.0, 2),
+        "entries": p["entries"], "employees": len(p["users"])}
+        for p in projects.values()]
+    project_rows.sort(key=lambda r: (-r["seconds"], r["name"]))
+    daily_rows = [{
+        "date": d["date"], "seconds": d["seconds"],
+        "hours": round(d["seconds"] / 3600.0, 2),
+        "entries": d["entries"], "employees": len(d["users"])}
+        for d in (daily[k] for k in sorted(daily))]
+    return {
+        "from": d_from.isoformat(), "to": d_to.isoformat(),
+        "total_seconds": total_seconds,
+        "total_hours": round(total_seconds / 3600.0, 2),
+        "employees": employee_rows,
+        "projects": project_rows,
+        "daily": daily_rows,
+    }
+
+
+def productivity_report(db, company_id, role, uid, d_from, d_to,
+                        target_id=None):
+    """Activity % (screenshots, warna time entries) + app usage se
+    productive/unproductive andaza. Data na ho to has_data=False."""
+    ensure_screenshot_schema(db)
+    users = _visible_users(db, company_id, role, uid, target_id)
+    frag_s, extra_s = _user_filter_sql(role, uid, target_id, "s.user_id")
+    shots = db.query(
+        "SELECT s.user_id, s.activity_percent FROM screenshots s"
+        " JOIN users u ON u.id = s.user_id"
+        " WHERE u.company_id=%s AND s.activity_percent IS NOT NULL"
+        " AND s.taken_at >= %s"
+        " AND s.taken_at < (%s::date + INTERVAL '1 day')" + frag_s,
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra_s)
+    frag_t, extra_t = _user_filter_sql(role, uid, target_id, "te.user_id")
+    entry_activity = db.query(
+        "SELECT te.user_id, te.activity_percent FROM time_entries te"
+        " JOIN users u ON u.id = te.user_id"
+        " WHERE u.company_id=%s AND te.activity_percent IS NOT NULL"
+        " AND te.approval_status='approved'"
+        " AND te.started_at >= %s"
+        " AND te.started_at < (%s::date + INTERVAL '1 day')" + frag_t,
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra_t)
+    frag_a, extra_a = _user_filter_sql(role, uid, target_id, "a.user_id")
+    app_rows = db.query(
+        "SELECT a.user_id, a.app_name, a.seconds_used, a.productivity"
+        " FROM app_usage a JOIN users u ON u.id = a.user_id"
+        " WHERE u.company_id=%s AND a.recorded_at >= %s"
+        " AND a.recorded_at < (%s::date + INTERVAL '1 day')" + frag_a,
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra_a)
+
+    per_user = {u["id"]: {
+        "user_id": u["id"], "name": u["name"], "email": u["email"],
+        "role": u["role"], "_shot": [], "_entry": [], "app_seconds": 0,
+        "productive_seconds": 0, "neutral_seconds": 0,
+        "unproductive_seconds": 0, "_apps": {}}
+        for u in users}
+
+    def bucket(user_id):
+        if user_id not in per_user:
+            per_user[user_id] = {
+                "user_id": user_id, "name": "User %s" % user_id,
+                "email": None, "role": None, "_shot": [], "_entry": [],
+                "app_seconds": 0, "productive_seconds": 0,
+                "neutral_seconds": 0, "unproductive_seconds": 0,
+                "_apps": {}}
+        return per_user[user_id]
+
+    for s in shots:
+        try:
+            bucket(s["user_id"])["_shot"].append(float(s["activity_percent"]))
+        except (TypeError, ValueError):
+            pass
+    for e in entry_activity:
+        try:
+            bucket(e["user_id"])["_entry"].append(
+                float(e["activity_percent"]))
+        except (TypeError, ValueError):
+            pass
+
+    overall_apps = {}
+    for a in app_rows:
+        secs = int(float(a.get("seconds_used") or 0))
+        if secs <= 0:
+            continue
+        label = classify_app(a.get("app_name"), a.get("productivity"))
+        u = bucket(a["user_id"])
+        u["app_seconds"] += secs
+        u[label + "_seconds"] += secs
+        name = a.get("app_name") or "Unknown"
+        app = u["_apps"].setdefault(
+            name, {"app_name": name, "seconds": 0, "productive_seconds": 0,
+                   "neutral_seconds": 0, "unproductive_seconds": 0})
+        app["seconds"] += secs
+        app[label + "_seconds"] += secs
+        oapp = overall_apps.setdefault(
+            name, {"app_name": name, "seconds": 0, "productive_seconds": 0,
+                   "neutral_seconds": 0, "unproductive_seconds": 0,
+                   "users": set()})
+        oapp["seconds"] += secs
+        oapp[label + "_seconds"] += secs
+        oapp["users"].add(a["user_id"])
+
+    def dominant_label(app):
+        return max(("productive", "neutral", "unproductive"),
+                   key=lambda k: app[k + "_seconds"])
+
+    employee_rows = []
+    all_values = []
+    tot_app = tot_prod = tot_neutral = tot_unprod = 0
+    for u in per_user.values():
+        values = u["_shot"] or u["_entry"]  # screenshots pehle, warna entries
+        all_values.extend(values)
+        labelled = (u["productive_seconds"] + u["neutral_seconds"]
+                    + u["unproductive_seconds"])
+        top = sorted(u["_apps"].values(), key=lambda x: -x["seconds"])[:3]
+        employee_rows.append({
+            "user_id": u["user_id"], "name": u["name"], "email": u["email"],
+            "role": u["role"],
+            "avg_activity_percent": (
+                round(sum(values) / len(values), 1) if values else None),
+            "activity_samples": len(values),
+            "app_seconds": u["app_seconds"],
+            "app_hours": round(u["app_seconds"] / 3600.0, 2),
+            "productive_seconds": u["productive_seconds"],
+            "neutral_seconds": u["neutral_seconds"],
+            "unproductive_seconds": u["unproductive_seconds"],
+            "productive_percent": (
+                round(u["productive_seconds"] * 100.0 / labelled, 1)
+                if labelled else None),
+            "unproductive_percent": (
+                round(u["unproductive_seconds"] * 100.0 / labelled, 1)
+                if labelled else None),
+            "top_apps": [{
+                "app_name": a["app_name"], "seconds": a["seconds"],
+                "hours": round(a["seconds"] / 3600.0, 2),
+                "classification": dominant_label(a)} for a in top],
+        })
+        tot_app += u["app_seconds"]
+        tot_prod += u["productive_seconds"]
+        tot_neutral += u["neutral_seconds"]
+        tot_unprod += u["unproductive_seconds"]
+    employee_rows.sort(key=lambda r: (
+        r["avg_activity_percent"] is None,
+        -(r["avg_activity_percent"] or 0), r["name"] or ""))
+    labelled_total = tot_prod + tot_neutral + tot_unprod
+    top_apps = [{
+        "app_name": a["app_name"], "seconds": a["seconds"],
+        "hours": round(a["seconds"] / 3600.0, 2),
+        "employees": len(a["users"]),
+        "classification": dominant_label(a),
+        "productive_seconds": a["productive_seconds"],
+        "neutral_seconds": a["neutral_seconds"],
+        "unproductive_seconds": a["unproductive_seconds"]}
+        for a in sorted(overall_apps.values(), key=lambda x: -x["seconds"])[:10]]
+    return {
+        "from": d_from.isoformat(), "to": d_to.isoformat(),
+        "has_data": bool(all_values or tot_app),
+        "avg_activity_percent": (
+            round(sum(all_values) / len(all_values), 1)
+            if all_values else None),
+        "activity_samples": len(all_values),
+        "app_seconds": tot_app,
+        "app_hours": round(tot_app / 3600.0, 2),
+        "productive_percent": (
+            round(tot_prod * 100.0 / labelled_total, 1)
+            if labelled_total else None),
+        "unproductive_percent": (
+            round(tot_unprod * 100.0 / labelled_total, 1)
+            if labelled_total else None),
+        "employees": employee_rows,
+        "top_apps": top_apps,
+        "classification_note": (
+            "Productive/unproductive app ke naam se andaza hai — "
+            "kaam wali apps (Figma, VS Code, Excel waghera) productive, "
+            "social/video (YouTube, Facebook, TikTok waghera) "
+            "unproductive, aur browser neutral gina jata hai kyunke "
+            "browser mein kaam bhi ho sakta hai."),
+        "classification_lists": {
+            "productive": list(PRODUCTIVE_APP_KEYWORDS),
+            "unproductive": list(UNPRODUCTIVE_APP_KEYWORDS),
+            "neutral": list(NEUTRAL_APP_KEYWORDS),
+        },
+    }
+
+
+def attendance_report(db, company_id, role, uid, d_from, d_to,
+                      target_id=None):
+    """Mahine/range ki hazri: hazir din, chhutti din, ghair hazir.
+
+    Expected din = Peer se Jumma (Mon-Fri) jo guzar chuke hain.
+    Ghair hazir = expected - (hazir ya approved chhutti walay din).
+    Hafta/Itwaar expected mein nahi gine jate."""
+    ensure_leave_schema(db)
+    users = _visible_users(db, company_id, role, uid, target_id)
+    frag, extra = _user_filter_sql(role, uid, target_id, "a.user_id")
+    att_rows = db.query(
+        "SELECT a.user_id, a.work_date, a.clock_in, a.clock_out, a.status"
+        " FROM attendance a JOIN users u ON u.id = a.user_id"
+        " WHERE u.company_id=%s AND a.work_date >= %s AND a.work_date <= %s"
+        + frag,
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra)
+    frag_l, extra_l = _user_filter_sql(role, uid, target_id, "lr.user_id")
+    leave_rows = db.query(
+        "SELECT lr.user_id, lr.start_date, lr.end_date"
+        " FROM leave_requests lr JOIN users u ON u.id = lr.user_id"
+        " WHERE u.company_id=%s AND lr.status='approved'"
+        " AND lr.end_date >= %s AND lr.start_date <= %s" + frag_l,
+        [company_id, d_from.isoformat(), d_to.isoformat()] + extra_l)
+
+    today = date.today()
+    expected = set()
+    day = d_from
+    while day <= min(d_to, today):
+        if day.weekday() < 5:
+            expected.add(day)
+        day += timedelta(days=1)
+
+    per_user = {u["id"]: {
+        "user_id": u["id"], "name": u["name"], "email": u["email"],
+        "role": u["role"], "_present": set(), "_late": set(),
+        "_leave_weekdays": set(), "leave_days": 0, "records": 0}
+        for u in users}
+
+    def bucket(user_id):
+        if user_id not in per_user:
+            per_user[user_id] = {
+                "user_id": user_id, "name": "User %s" % user_id,
+                "email": None, "role": None, "_present": set(),
+                "_late": set(), "_leave_weekdays": set(),
+                "leave_days": 0, "records": 0}
+        return per_user[user_id]
+
+    for a in att_rows:
+        u = bucket(a["user_id"])
+        u["records"] += 1
+        wd = _as_date(a.get("work_date"))
+        if wd and (a.get("clock_in")
+                   or a.get("status") in ("present", "late")):
+            u["_present"].add(wd)
+            if a.get("status") == "late":
+                u["_late"].add(wd)
+    for lr in leave_rows:
+        start, end = _as_date(lr.get("start_date")), _as_date(lr.get("end_date"))
+        if not start or not end:
+            continue
+        u = bucket(lr["user_id"])
+        day = max(start, d_from)
+        last = min(end, d_to)
+        while day <= last:
+            if day.weekday() < 5:
+                u["_leave_weekdays"].add(day)
+                u["leave_days"] += 1
+            day += timedelta(days=1)
+
+    rows = []
+    for u in per_user.values():
+        covered = (u["_present"] | u["_leave_weekdays"]) & expected
+        rows.append({
+            "user_id": u["user_id"], "name": u["name"], "email": u["email"],
+            "role": u["role"],
+            "present_days": len(u["_present"]),
+            "late_days": len(u["_late"]),
+            "leave_days": u["leave_days"],
+            "absent_days": max(0, len(expected) - len(covered)),
+            "expected_days": len(expected),
+            "records": u["records"],
+        })
+    rows.sort(key=lambda r: (-r["present_days"], r["name"] or ""))
+    return {
+        "from": d_from.isoformat(), "to": d_to.isoformat(),
+        "expected_days": len(expected),
+        "note": ("Expected din Peer se Jumma (Mon-Fri) gine gaye hain jo "
+                 "guzar chuke hain. Ghair hazir = expected din jin par na "
+                 "hazri hai na approved chhutti."),
+        "employees": rows,
+    }
+
+
+def _csv_text(header, rows):
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(header)
+    writer.writerows(rows)
+    return buf.getvalue()
+
+
+def hours_csv(report):
+    rows = [[e["name"], e.get("email") or "", e.get("role") or "",
+             report["from"], report["to"], "%.2f" % e["hours"],
+             e["entries"], e["working_days"],
+             "%.2f" % e["avg_hours_per_working_day"]]
+            for e in report["employees"]]
+    rows.append(["TOTAL", "", "", report["from"], report["to"],
+                 "%.2f" % report["total_hours"], "", "", ""])
+    rows.append([])
+    rows.append(["Project", "Hours", "Entries", "Employees"])
+    rows += [[p["name"], "%.2f" % p["hours"], p["entries"], p["employees"]]
+             for p in report["projects"]]
+    rows.append([])
+    rows.append(["Date", "Hours", "Entries", "Employees"])
+    rows += [[d["date"], "%.2f" % d["hours"], d["entries"], d["employees"]]
+             for d in report["daily"]]
+    return _csv_text(
+        ["Employee", "Email", "Role", "From", "To", "Approved Hours",
+         "Entries", "Working Days", "Avg Hours Per Working Day"], rows)
+
+
+def productivity_csv(report):
+    rows = []
+    for e in report["employees"]:
+        rows.append([
+            e["name"], e.get("email") or "", e.get("role") or "",
+            report["from"], report["to"],
+            "" if e["avg_activity_percent"] is None
+            else "%.1f" % e["avg_activity_percent"],
+            e["activity_samples"], "%.2f" % e["app_hours"],
+            "" if e["productive_percent"] is None
+            else "%.1f" % e["productive_percent"],
+            "" if e["unproductive_percent"] is None
+            else "%.1f" % e["unproductive_percent"],
+            "; ".join("%s (%.2fh, %s)" % (a["app_name"], a["hours"],
+                                          a["classification"])
+                      for a in e["top_apps"])])
+    rows.append([])
+    rows.append(["Top App", "Hours", "Employees", "Classification"])
+    rows += [[a["app_name"], "%.2f" % a["hours"], a["employees"],
+              a["classification"]] for a in report["top_apps"]]
+    rows.append([])
+    rows.append(["Note", report["classification_note"]])
+    return _csv_text(
+        ["Employee", "Email", "Role", "From", "To", "Avg Activity %",
+         "Activity Samples", "App Hours", "Productive %",
+         "Unproductive %", "Top Apps"], rows)
+
+
+def attendance_csv(report):
+    rows = [[e["name"], e.get("email") or "", e.get("role") or "",
+             report["from"], report["to"], e["present_days"],
+             e["late_days"], e["leave_days"], e["absent_days"],
+             e["expected_days"]]
+            for e in report["employees"]]
+    rows.append([])
+    rows.append(["Note", report["note"]])
+    return _csv_text(
+        ["Employee", "Email", "Role", "From", "To", "Present Days",
+         "Late Days", "Leave Days (Mon-Fri)", "Absent Days",
+         "Expected Days (Mon-Fri, guzre hue)"], rows)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -2237,6 +3112,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_csv(self, filename, text):
+        body = ("\ufeff" + text).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition",
+                         'attachment; filename="%s"' % filename)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.end_headers()
         self.wfile.write(body)
 
@@ -2286,9 +3175,9 @@ class Handler(BaseHTTPRequestHandler):
                 db = get_db()
                 existing = db.query_one("SELECT COUNT(*) AS n FROM users", ())
                 if existing and int(existing["n"]) > 0:
-                    return self._send(403, {"error": "setup already done"})
+                    return self._send(403, {"error": "Setup pehle ho chuka hai — owner account ban gaya hai"})
                 if not body.get("email") or not body.get("password"):
-                    return self._send(400, {"error": "email and password required"})
+                    return self._send(400, {"error": "Email aur password dono lazmi hain"})
                 comp = db.query_one(
                     "INSERT INTO companies (name) VALUES (%s) RETURNING id",
                     (body.get("company", "My Company"),))
@@ -2300,7 +3189,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(201, {"user": row, "company_id": comp["id"]})
             user = self._user()
             if not user:
-                return self._send(401, {"error": "login required"})
+                return self._send(401, {"error": "Pehle login karo"})
             db = get_db()
             uid, cid, role = user["uid"], user["cid"], user["role"]
 
@@ -2338,19 +3227,19 @@ class Handler(BaseHTTPRequestHandler):
                 detail = employee_detail(db, cid, role, target_id,
                                          rng[0], rng[1])
                 if detail is None:
-                    return self._send(404, {"error": "employee not found"})
+                    return self._send(404, {"error": "Employee nahi mila"})
                 detail["month"] = rng[2]
                 return self._send(200, detail)
 
             if path == "/api/users" and method == "POST":
                 if role not in ADMIN_ROLES:
-                    return self._send(403, {"error": "owner/admin only"})
+                    return self._send(403, {"error": "Ye sirf owner/admin ke liye hai"})
                 if not body.get("email") or not body.get("password"):
-                    return self._send(400, {"error": "email and password required"})
+                    return self._send(400, {"error": "Email aur password dono lazmi hain"})
                 rate = clean_rate(body.get("hourly_rate", 0))
                 currency = clean_currency(body.get("currency"))
                 if rate is None or currency is None:
-                    return self._send(400, {"error": "invalid hourly_rate or currency"})
+                    return self._send(400, {"error": "Hourly rate ya currency ghalat hai"})
                 ensure_payroll_schema(db)
                 row = db.query_one(
                     "INSERT INTO users (company_id, name, email, password_hash, role,"
@@ -2369,7 +3258,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/projects" and method == "POST":
                 if role not in MANAGER_ROLES:
-                    return self._send(403, {"error": "manager+ only"})
+                    return self._send(403, {"error": "Ye sirf manager ya owner/admin ke liye hai"})
                 row = db.query_one(
                     "INSERT INTO projects (company_id, name, client_name)"
                     " VALUES (%s,%s,%s) RETURNING id, name",
@@ -2394,7 +3283,7 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT id FROM time_entries WHERE user_id=%s AND ended_at IS NULL"
                     " ORDER BY started_at DESC LIMIT 1", (uid,))
                 if open_row:
-                    return self._send(409, {"error": "timer already running",
+                    return self._send(409, {"error": "Timer pehle se chal raha hai",
                                             "entry_id": open_row["id"]})
                 entry_id = services.insert_time_entry(db, uid, cid, {
                     "project_id": body.get("project_id"),
@@ -2419,7 +3308,7 @@ class Handler(BaseHTTPRequestHandler):
                         " WHERE user_id=%s AND ended_at IS NULL"
                         " ORDER BY started_at DESC LIMIT 1", (uid,))
                 if not row:
-                    return self._send(404, {"error": "no running timer"})
+                    return self._send(404, {"error": "Koi timer chal nahi raha"})
                 ended = services.parse_iso(body.get("ended_at")) or datetime.now(timezone.utc)
                 secs = services.duration_seconds(row["started_at"], ended)
                 db.execute(
@@ -2432,7 +3321,7 @@ class Handler(BaseHTTPRequestHandler):
                 started = services.parse_iso(body.get("started_at"))
                 ended = services.parse_iso(body.get("ended_at"))
                 if not started:
-                    return self._send(400, {"error": "started_at required"})
+                    return self._send(400, {"error": "started_at lazmi hai"})
                 secs = body.get("duration_seconds")
                 if secs is None and ended:
                     secs = services.duration_seconds(started, ended)
@@ -2465,7 +3354,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/screenshots" and method == "POST":
                 if not (body.get("image_url") or body.get("file")
                         or body.get("image_base64")):
-                    return self._send(400, {"error": "image_url or image_base64 required"})
+                    return self._send(400, {"error": "Screenshot ki tasveer ya image_url lazmi hai"})
                 shot_id = store_screenshot(db, uid, body)
                 return self._send(201, {"screenshot_id": shot_id})
 
@@ -2483,7 +3372,7 @@ class Handler(BaseHTTPRequestHandler):
                 params = [cid]
                 if q.get("user_id"):
                     if role not in MANAGER_ROLES and int(q["user_id"]) != uid:
-                        return self._send(403, {"error": "manager+ only for other users"})
+                        return self._send(403, {"error": "Doosre employee ka data sirf manager ya owner/admin dekh sakta hai"})
                     sql += " AND s.user_id=%s"
                     params.append(int(q["user_id"]))
                 elif role not in MANAGER_ROLES:
@@ -2507,7 +3396,7 @@ class Handler(BaseHTTPRequestHandler):
                 params = [cid, d_from, d_to]
                 if q.get("user_id"):
                     if role not in MANAGER_ROLES and int(q["user_id"]) != uid:
-                        return self._send(403, {"error": "manager+ only for other users"})
+                        return self._send(403, {"error": "Doosre employee ka data sirf manager ya owner/admin dekh sakta hai"})
                     sql += " AND te.user_id=%s"
                     params.append(int(q["user_id"]))
                 elif role not in MANAGER_ROLES:
@@ -2521,9 +3410,58 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"from": d_from, "to": d_to,
                                         "group": group, "report": report})
 
+            if path in ("/api/reports/summary",
+                        "/api/reports/productivity",
+                        "/api/reports/attendance") and method == "GET":
+                target_id = None
+                if q.get("user_id"):
+                    try:
+                        target_id = int(q["user_id"])
+                    except ValueError:
+                        return self._send(400, {"error": "user_id number hona chahiye"})
+                    if role not in MANAGER_ROLES and target_id != uid:
+                        return self._send(403, {"error": "employee sirf apni"
+                                                         " report dekh sakta hai"})
+                if path == "/api/reports/attendance":
+                    rng, err = parse_detail_range(q)
+                else:
+                    rng, err = parse_payroll_range(q)
+                    if not err:
+                        rng = (rng[0], rng[1], None)
+                if err:
+                    return self._send(400, {"error": err})
+                d_from, d_to = rng[0], rng[1]
+                want_csv = (q.get("format") or "").lower() == "csv"
+                if path == "/api/reports/summary":
+                    report = hours_report(db, cid, role, uid,
+                                          d_from, d_to, target_id)
+                    if want_csv:
+                        return self._send_csv(
+                            "hours-report-%s-to-%s.csv"
+                            % (report["from"], report["to"]),
+                            hours_csv(report))
+                    return self._send(200, report)
+                if path == "/api/reports/productivity":
+                    report = productivity_report(db, cid, role, uid,
+                                                 d_from, d_to, target_id)
+                    if want_csv:
+                        return self._send_csv(
+                            "productivity-report-%s-to-%s.csv"
+                            % (report["from"], report["to"]),
+                            productivity_csv(report))
+                    return self._send(200, report)
+                report = attendance_report(db, cid, role, uid,
+                                           d_from, d_to, target_id)
+                if want_csv:
+                    return self._send_csv(
+                        "attendance-report-%s-to-%s.csv"
+                        % (report["from"], report["to"]),
+                        attendance_csv(report))
+                return self._send(200, report)
+
             if path == "/api/approvals" and method == "GET":
                 if role not in MANAGER_ROLES:
-                    return self._send(403, {"error": "manager+ only"})
+                    return self._send(403, {"error": "Ye sirf manager ya owner/admin ke liye hai"})
                 rows = db.query(
                     "SELECT te.id, te.user_id, u.name, te.started_at, te.ended_at,"
                     " te.duration_seconds, te.note FROM time_entries te"
@@ -2535,25 +3473,25 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/approvals/(\d+)$", path)
             if m and method == "POST":
                 if role not in MANAGER_ROLES:
-                    return self._send(403, {"error": "manager+ only"})
+                    return self._send(403, {"error": "Ye sirf manager ya owner/admin ke liye hai"})
                 decision = body.get("decision")
                 if decision not in ("approved", "rejected"):
-                    return self._send(400, {"error": "decision must be approved|rejected"})
+                    return self._send(400, {"error": "Faisla approved ya rejected hona chahiye"})
                 rows = db.execute(
                     "UPDATE time_entries SET approval_status=%s WHERE id=%s"
                     " AND user_id IN (SELECT id FROM users WHERE company_id=%s)"
                     " RETURNING id, approval_status",
                     (decision, int(m.group(1)), cid))
                 if not rows:
-                    return self._send(404, {"error": "entry not found"})
+                    return self._send(404, {"error": "Entry nahi mili"})
                 return self._send(200, {"entry": rows[0]})
 
             if path == "/api/leave" and method == "POST":
                 start = _as_date(body.get("start_date"))
                 end = _as_date(body.get("end_date"))
                 if not start or not end:
-                    return self._send(400, {"error": "start_date and end_date"
-                                                     " (YYYY-MM-DD) required"})
+                    return self._send(400, {"error": "start_date aur end_date"
+                                                     " (YYYY-MM-DD) lazmi hain"})
                 if end < start:
                     return self._send(400, {"error": "end_date start_date se"
                                                      " pehle nahi ho sakti"})
@@ -2564,8 +3502,7 @@ class Handler(BaseHTTPRequestHandler):
                 leave_type = str(body.get("leave_type") or body.get("type")
                                  or "casual").strip().lower()
                 if leave_type not in LEAVE_TYPES:
-                    return self._send(400, {"error": "leave_type must be"
-                                                     " sick|casual|annual|other"})
+                    return self._send(400, {"error": "leave_type sick, casual, annual ya other hona chahiye"})
                 reason = str(body.get("reason") or body.get("note")
                              or "").strip()[:500] or None
                 ensure_leave_schema(db)
@@ -2595,8 +3532,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/leave" and method == "GET":
                 status = q.get("status")
                 if status and status not in LEAVE_STATUSES:
-                    return self._send(400, {"error": "status must be"
-                                                     " pending|approved|rejected"})
+                    return self._send(400, {"error": "status pending, approved ya rejected hona chahiye"})
                 ensure_leave_schema(db)
                 sql = ("SELECT lr.id, lr.user_id, u.name, u.email,"
                        " lr.start_date, lr.end_date, lr.leave_type, lr.reason,"
@@ -2620,10 +3556,10 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/leave/(\d+)$", path)
             if m and method == "POST":
                 if role not in MANAGER_ROLES:
-                    return self._send(403, {"error": "manager+ only"})
+                    return self._send(403, {"error": "Ye sirf manager ya owner/admin ke liye hai"})
                 decision = body.get("decision")
                 if decision not in ("approved", "rejected"):
-                    return self._send(400, {"error": "decision must be approved|rejected"})
+                    return self._send(400, {"error": "Faisla approved ya rejected hona chahiye"})
                 note = str(body.get("note") or body.get("reason")
                            or "").strip()[:500] or None
                 if decision == "rejected" and not note:
@@ -2635,7 +3571,7 @@ class Handler(BaseHTTPRequestHandler):
                     " WHERE lr.id=%s AND u.company_id=%s",
                     (int(m.group(1)), cid))
                 if not target:
-                    return self._send(404, {"error": "leave request not found"})
+                    return self._send(404, {"error": "Leave request nahi mili"})
                 if target["user_id"] == uid and role != "owner":
                     return self._send(403, {"error": "apni leave request khud"
                                                      " approve/reject nahi kar sakte"})
@@ -2657,7 +3593,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/payroll/rates" and method == "GET":
                 if role not in ADMIN_ROLES:
-                    return self._send(403, {"error": "owner/admin only"})
+                    return self._send(403, {"error": "Ye sirf owner/admin ke liye hai"})
                 ensure_payroll_schema(db)
                 rows = db.query(
                     "SELECT id AS user_id, name, email, role,"
@@ -2672,28 +3608,28 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/payroll/rates" and method == "POST":
                 if role not in ADMIN_ROLES:
-                    return self._send(403, {"error": "owner/admin only"})
+                    return self._send(403, {"error": "Ye sirf owner/admin ke liye hai"})
                 items = body.get("rates")
                 if items is None and body.get("user_id") is not None:
                     items = [body]
                 if not isinstance(items, list) or not items:
-                    return self._send(400, {"error": "rates list required"})
+                    return self._send(400, {"error": "Rates ki list bhejo"})
                 if len(items) > 200:
-                    return self._send(400, {"error": "too many rates (max 200)"})
+                    return self._send(400, {"error": "Bohat zyada rates hain (zyada se zyada 200)"})
                 cleaned = []
                 for item in items:
                     if not isinstance(item, dict):
-                        return self._send(400, {"error": "each rate must be an object"})
+                        return self._send(400, {"error": "Har rate ek object hona chahiye"})
                     try:
                         target_id = int(item.get("user_id"))
                     except (TypeError, ValueError):
-                        return self._send(400, {"error": "user_id required"})
+                        return self._send(400, {"error": "user_id lazmi hai"})
                     rate = clean_rate(item.get("hourly_rate"))
                     currency = clean_currency(item.get("currency"))
                     if rate is None:
-                        return self._send(400, {"error": "invalid hourly_rate"})
+                        return self._send(400, {"error": "Hourly rate ghalat hai"})
                     if currency is None:
-                        return self._send(400, {"error": "currency must be 3 letters, e.g. PKR"})
+                        return self._send(400, {"error": "Currency 3 harf ki likho, masalan PKR"})
                     cleaned.append((target_id, rate, currency))
                 ensure_payroll_schema(db)
                 updated = []
@@ -2705,7 +3641,7 @@ class Handler(BaseHTTPRequestHandler):
                         " hourly_rate, currency",
                         (rate, currency, target_id, cid))
                     if not rows:
-                        return self._send(404, {"error": "employee not found: %s"
+                        return self._send(404, {"error": "Employee nahi mila: %s"
                                                  % target_id})
                     row = rows[0]
                     row["hourly_rate"] = round(float(row.get("hourly_rate") or 0), 2)
@@ -2714,7 +3650,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/payroll" and method == "GET":
                 if role not in ADMIN_ROLES:
-                    return self._send(403, {"error": "owner/admin only"})
+                    return self._send(403, {"error": "Ye sirf owner/admin ke liye hai"})
                 rng, err = parse_payroll_range(q)
                 if err:
                     return self._send(400, {"error": err})
@@ -2738,7 +3674,7 @@ class Handler(BaseHTTPRequestHandler):
                     " WHERE user_id=%s AND work_date=%s RETURNING id, clock_out",
                     (now, uid, now.date().isoformat()))
                 if not rows:
-                    return self._send(404, {"error": "clock in first"})
+                    return self._send(404, {"error": "Pehle clock-in karo"})
                 return self._send(200, {"attendance": rows[0]})
 
             if path == "/api/attendance" and method == "GET":
@@ -2757,24 +3693,28 @@ class Handler(BaseHTTPRequestHandler):
                         (uid, day))
                 return self._send(200, {"date": day, "attendance": rows})
 
-            return self._send(404, {"error": "not found: %s %s" % (method, path)})
-        except DBError as e:
-            return self._send(500, {"error": str(e)})
-        except Exception as e:
-            return self._send(500, {"error": "%s: %s" % (type(e).__name__, e)})
+            return self._send(404, {"error": "Ye page nahi mila: %s %s — link check karo" % (method, path)})
+        except DBError:
+            traceback.print_exc()
+            return self._send(500, {"error": "Database masla aa gaya hai —"
+                                             " thodi dair baad dobara try karo"})
+        except Exception:
+            traceback.print_exc()
+            return self._send(500, {"error": "Server par masla aa gaya hai —"
+                                             " thodi dair baad dobara try karo"})
 
     def login(self, body):
         email = (body.get("email") or "").strip().lower()
         password = body.get("password") or ""
         if not email or not password:
-            return self._send(400, {"error": "email and password required"})
+            return self._send(400, {"error": "Email aur password dono lazmi hain"})
         db = get_db()
         row = db.query_one(
             "SELECT id, company_id, name, email, role, password_hash, is_active"
             " FROM users WHERE email=%s", (email,))
         if not row or not row.get("is_active", True) \
                 or not auth.verify_password(password, row["password_hash"]):
-            return self._send(401, {"error": "invalid email or password"})
+            return self._send(401, {"error": "Email ya password ghalat hai"})
         token = auth.make_token(row["id"], row["company_id"], row["role"])
         user = {k: row[k] for k in ("id", "company_id", "name", "email", "role")}
         return self._send(200, {"token": token, "user": user})
