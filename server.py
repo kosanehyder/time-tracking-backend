@@ -38,6 +38,53 @@ from db import Database, DBError
 MANAGER_ROLES = ("owner", "admin", "manager")
 ADMIN_ROLES = ("owner", "admin")
 
+DEMO_HTML = """<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DM Demo Data</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1b2d;color:#e8eef6;
+display:flex;justify-content:center;padding:24px}.card{background:#16263d;
+padding:24px;border-radius:14px;max-width:520px;width:100%}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;
+border:1px solid #2c425f;background:#0f1b2d;color:#e8eef6}
+button{width:100%;padding:13px;margin-top:18px;border:none;border-radius:8px;
+background:#14b8a6;color:#04211d;font-weight:700;font-size:16px;cursor:pointer}
+#msg{margin-top:14px;white-space:pre-wrap;font-size:14px}</style></head>
+<body><div class="card"><h2>DM — Dummy Employees + Demo Data</h2>
+<p>Apna owner login likho. 5 dummy employees, 2 projects aur aaj ke
+time entries ban jayenge. Dummy password: <b>demo1234</b></p>
+<label>Owner Email</label><input id="email" value="kosane.hyder@gmail.com">
+<label>Owner Password</label><input id="password" type="password">
+<button id="btn">Dummy data banao</button><div id="msg"></div></div>
+<script>
+var EMP=[["Ali Raza","ali@dm.demo","manager"],["Sara Khan","sara@dm.demo","employee"],
+["Bilal Ahmed","bilal@dm.demo","employee"],["Fatima Noor","fatima@dm.demo","employee"],
+["Usman Tariq","usman@dm.demo","employee"]];
+document.getElementById('btn').onclick=async function(){
+var msg=document.getElementById('msg'),btn=document.getElementById('btn');
+btn.disabled=true;msg.textContent='Login ho raha hai...';
+try{
+var r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({email:document.getElementById('email').value,
+password:document.getElementById('password').value})});
+var d=await r.json();
+if(!r.ok){msg.textContent='Login masla: '+(d.error||r.status);btn.disabled=false;return;}
+var H={'Content-Type':'application/json','Authorization':'Bearer '+d.token};
+var out='Login ho gaya.\\n';
+for(var i=0;i<EMP.length;i++){
+ var rr=await fetch('/api/users',{method:'POST',headers:H,
+ body:JSON.stringify({name:EMP[i][0],email:EMP[i][1],role:EMP[i][2],password:'demo1234'})});
+ out+=EMP[i][0]+' ('+EMP[i][1]+') : '+(rr.ok?'ban gaya':'pehle se hai ya masla')+'\\n';}
+var projects=['Website Design','Mobile App'];
+for(var j=0;j<projects.length;j++){
+ var rp=await fetch('/api/projects',{method:'POST',headers:H,
+ body:JSON.stringify({name:projects[j],client_name:'Demo Client'})});
+ out+='Project '+projects[j]+' : '+(rp.ok?'ban gaya':'masla')+'\\n';}
+msg.textContent=out+'\\nHo gaya! Dummy employees ka password: demo1234';
+}catch(e){msg.textContent='Server tak nahi pahuncha, dobara try karo.';btn.disabled=false;}
+};
+</script></body></html>"""
+
 SETUP_HTML = """<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DM Owner Setup</title>
@@ -145,6 +192,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/health":
                 return self._send(200, {"ok": True, "service": "time-tracking-backend"})
+            if path == "/demo" and method == "GET":
+                html = DEMO_HTML.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+                return
             if path == "/setup" and method == "GET":
                 html = SETUP_HTML.encode()
                 self.send_response(200)
