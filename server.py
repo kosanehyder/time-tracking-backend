@@ -9,6 +9,9 @@ Endpoints (JSON; all except /health and /api/login need
   GET  /health
   POST /api/login                      {email, password} -> {token, user}
   GET  /api/me
+  GET  /api/my-dashboard?from&to[&format=csv]
+                                        signed-in user's own dashboard
+                                        (Karachi days; own data only)
   GET  /api/employees                  (manager+ see company, else self)
   GET  /api/employees/<id>/detail?month=YYYY-MM
                                         (manager+ anyone, employee own only;
@@ -268,6 +271,113 @@ body.modal-open{overflow:hidden}
 .shots-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .shots-head label{display:flex;align-items:center;gap:7px;margin:0;cursor:pointer}
 .shots-head input[type=checkbox]{width:auto;min-height:0}
+/* My Dashboard — employee's own view, DM branding, white cards on
+   light gray-blue, green productive / red unproductive / taupe neutral */
+.my-head{background:linear-gradient(135deg,var(--navy),var(--navy-2));
+  color:#fff;border-radius:var(--radius);padding:20px 22px;margin-bottom:16px;
+  box-shadow:var(--shadow)}
+.my-head-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+  justify-content:space-between}
+.my-head h2{font-size:23px;margin:0;letter-spacing:-.02em;color:#fff}
+.my-head .my-sub{color:#b9cfdf;font-size:13px;margin-top:3px}
+.my-head-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.my-tz{color:#dbeafe;font-size:13px;font-weight:600;white-space:nowrap}
+.my-export{margin:0;background:#fff;color:var(--navy);padding:9px 16px}
+.my-export:hover{background:#e0f2fe}
+.my-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;align-items:center}
+.my-tabs button{margin:0;padding:8px 14px;min-height:36px;font-size:12.5px;
+  font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  background:rgba(255,255,255,.1);color:#dbeafe;
+  border:1px solid rgba(255,255,255,.22)}
+.my-tabs button:hover{background:rgba(255,255,255,.2)}
+.my-tabs button.active-tab{background:#fff;color:var(--navy);border-color:#fff}
+.my-range{display:none;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:14px}
+.my-range.open{display:flex}
+.my-range label{color:#b9cfdf;margin:0 0 4px}
+.my-range input{width:auto;min-width:150px}
+.my-range button{margin:0}
+.my-range-label{color:#dbeafe;font-size:13px;font-weight:600;margin-left:4px}
+.my-head .msg.ok{color:#5eead4}.my-head .msg.err{color:#fca5a5}
+.my-head .msg:empty{display:none}
+.my-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);box-shadow:var(--shadow);
+  margin-bottom:16px;overflow:hidden}
+.my-kpi{padding:18px 20px;border-right:1px solid #eef2f6}
+.my-kpi:last-child{border-right:none}
+.my-kpi .l{color:var(--dim);font-size:12.5px;font-weight:600}
+.my-kpi .n{font-size:27px;font-weight:780;letter-spacing:-.02em;margin-top:5px}
+.my-kpi .hint{color:var(--dim);font-size:12px;margin-top:3px}
+.my-meter{height:8px;border-radius:99px;background:#e8eef3;overflow:hidden;margin-top:10px}
+.my-meter i{display:block;height:100%;background:#22c55e;border-radius:99px}
+.my-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.my-grid .card{margin-bottom:0}
+.my-section-gap{margin-bottom:16px}
+.my-legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--dim);
+  font-size:12.5px;margin:0 0 12px}
+.my-legend span{display:inline-flex;align-items:center;gap:6px}
+.my-swatch{width:12px;height:12px;border-radius:3px;display:inline-block}
+.sw-computer{background:#22c55e}.sw-manual{background:#eab308}
+.sw-leave{background:#cbd5e1}.sw-productive{background:#22c55e}
+.sw-neutral{background:#a89a8c}.sw-unproductive{background:#ef4444}
+.patterns-wrap{overflow:auto;max-height:430px}
+table.patterns{min-width:760px}
+table.patterns td,table.patterns th{white-space:nowrap}
+tr.weekend-row td{background:#fff7f7}
+tr.weekend-row .pattern-date{color:var(--red);font-weight:700}
+.timeline{position:relative;height:22px;min-width:340px;border-radius:6px;
+  background:repeating-linear-gradient(90deg,#f1f5f9 0,#f1f5f9 calc(100%/24 - 1px),
+  #dbe4ee calc(100%/24 - 1px),#dbe4ee calc(100%/24))}
+.timeline .seg{position:absolute;top:3px;height:16px;border-radius:4px;min-width:3px}
+.timeline .seg.computer{background:#22c55e}
+.timeline .seg.manual{background:#eab308}
+.timeline .leave-band{position:absolute;inset:0;border-radius:6px;
+  background:rgba(148,163,184,.28)}
+.timeline-hours{display:flex;justify-content:space-between;color:var(--dim);
+  font-size:10.5px;min-width:340px;margin-top:4px}
+.my-chart{display:flex;align-items:flex-end;gap:5px;height:190px;
+  border-bottom:1px solid var(--border);padding-top:12px;overflow-x:auto}
+.my-chart .col{flex:1 0 24px;height:100%;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;gap:6px}
+.my-chart .stack{width:100%;max-width:34px;display:flex;flex-direction:column-reverse;
+  border-radius:5px 5px 0 0;overflow:hidden}
+.my-chart .stack i{display:block;width:100%}
+.my-chart .col .bar-fill{width:100%;max-width:34px;border-radius:5px 5px 0 0}
+.my-chart .col span{font-size:10.5px;color:var(--dim);white-space:nowrap}
+.bar-over{background:#15803d}.bar-normal{background:#22c55e}.bar-under{background:#86efac}
+.stack-productive{background:#22c55e}.stack-neutral{background:#a89a8c}
+.stack-unproductive{background:#ef4444}
+.app-row{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 64px;
+  gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f6;
+  font-size:13.5px}
+.app-row:last-child{border-bottom:none}
+.app-bar{height:12px;border-radius:99px;background:#eef2f6;overflow:hidden}
+.app-bar i{display:block;height:100%;border-radius:99px}
+.app-bar.green i{background:#22c55e}.app-bar.red i{background:#ef4444}
+.app-time{text-align:right;font-weight:650}
+.donut-wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.donut{position:relative;width:168px;height:168px;flex:0 0 auto}
+.donut svg{transform:rotate(-90deg)}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center}
+.donut-center b{font-size:24px;letter-spacing:-.02em}
+.donut-center span{color:var(--dim);font-size:11.5px}
+.donut-legend{flex:1;min-width:180px}
+.donut-legend .app-row{grid-template-columns:minmax(100px,1fr) 64px 48px}
+.project-dot{width:11px;height:11px;border-radius:50%;display:inline-block;margin-right:8px}
+.task-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;
+  border-bottom:1px solid #eef2f6;font-size:14px}
+.task-row:last-child{border-bottom:none}
+.project-tag{display:inline-block;background:#e0f2fe;color:#075985;
+  border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:650;margin-top:4px}
+.my-empty{color:var(--dim);font-size:14px;padding:18px 0}
+.my-note{color:var(--dim);font-size:12.5px;margin-top:4px}
+@media(max-width:860px){
+  .my-head{padding:16px}
+  .my-kpi{border-right:none;border-bottom:1px solid #eef2f6}
+  .my-grid{grid-template-columns:1fr}
+  .app-row{grid-template-columns:minmax(90px,1fr) 1.4fr 56px}
+}
 @media(max-width:860px){
   aside.sidebar{display:none}
   .mobile-nav{display:flex}
@@ -311,7 +421,7 @@ body.modal-open{overflow:hidden}
       <div class="logo"><div class="mark">DM</div>
         <div><h1>DM Time Tracking</h1><div class="sub">Employee time tracking</div></div></div>
       <nav class="main" aria-label="Main">
-        <a href="#dashboard" data-nav="dashboard" class="active"><span class="ico">▦</span> Dashboard</a>
+        <a href="#dashboard" data-nav="dashboard" class="active"><span class="ico">▦</span> My Dashboard</a>
         <a href="#timer" data-nav="timer"><span class="ico">◷</span> My Timer</a>
         <a href="#attendance" data-nav="attendance"><span class="ico">✓</span> Attendance</a>
         <a href="#reports" data-nav="reports"><span class="ico">▥</span> Reports</a>
@@ -336,13 +446,13 @@ body.modal-open{overflow:hidden}
     <main class="content">
       <div class="topbar">
         <div>
-          <h2 id="pageTitle">Dashboard</h2>
+          <h2 id="pageTitle">My Dashboard</h2>
           <div class="sub" id="todayLine"></div>
         </div>
       </div>
 
       <nav class="mobile-nav" aria-label="Main">
-        <a href="#dashboard" data-nav="dashboard" class="active">Dashboard</a>
+        <a href="#dashboard" data-nav="dashboard" class="active">My Dashboard</a>
         <a href="#timer" data-nav="timer">Timer</a>
         <a href="#attendance" data-nav="attendance">Attendance</a>
         <a href="#reports" data-nav="reports">Reports</a>
@@ -354,45 +464,97 @@ body.modal-open{overflow:hidden}
         <a href="#payroll" data-nav="payroll" id="payrollNavMobile" class="hidden">Payroll</a>
       </nav>
 
-      <!-- DASHBOARD — sirf overview: KPI + mukhtasar jhalak -->
+      <!-- MY DASHBOARD — employee's own view (DM design) -->
       <section class="page-section active-section" id="section-dashboard" data-section="dashboard">
-      <div class="kpis">
-        <div class="kpi"><div class="l">Employees</div><div class="n" id="kEmployees">–</div><div class="hint">Total team members</div></div>
-        <div class="kpi"><div class="l">Projects</div><div class="n" id="kProjects">–</div><div class="hint">Active projects</div></div>
-        <div class="kpi"><div class="l">Today's Hours (All)</div><div class="n teal num" id="kToday">–</div><div class="hint">Approved time today</div></div>
-        <div class="kpi"><div class="l">This Week's Hours</div><div class="n teal num" id="kWeek">–</div><div class="hint">Monday to today</div></div>
-        <div class="kpi"><div class="l">Pending Approvals</div><div class="n" id="kPending">–</div><div class="hint">Manual entries</div></div>
-      </div>
+        <div class="my-head">
+          <div class="my-head-top">
+            <div>
+              <h2>My Dashboard</h2>
+              <div class="my-sub" id="myDashboardSub">Your tracked time and productivity</div>
+            </div>
+            <div class="my-head-actions">
+              <span class="my-tz">(UTC +05:00) Karachi</span>
+              <button type="button" class="my-export" id="myExportBtn">Export</button>
+            </div>
+          </div>
+          <div class="my-tabs" id="myTabs" role="tablist" aria-label="Date range">
+            <button type="button" data-my-range="today" class="active-tab">Today</button>
+            <button type="button" data-my-range="yesterday">Yesterday</button>
+            <button type="button" data-my-range="7">Past 7 Days</button>
+            <button type="button" data-my-range="30">Past 30 Days</button>
+            <button type="button" data-my-range="custom">Date Range</button>
+            <span class="my-range-label" id="myRangeLabel"></span>
+          </div>
+          <div class="my-range" id="myCustomRange">
+            <div><label for="myFrom">From</label><input id="myFrom" type="date"></div>
+            <div><label for="myTo">To</label><input id="myTo" type="date"></div>
+            <button type="button" id="myRangeApply">Apply</button>
+          </div>
+          <div id="myDashboardMsg" class="msg"></div>
+        </div>
 
-      <div class="grid">
-        <div class="card">
-          <h2>Today's Attendance</h2>
-          <div class="card-sub">Who is clocked in — at a glance</div>
-          <div id="overviewAttendance" class="muted">Loading...</div>
-          <a class="summary-link" href="#attendance">View Full Attendance →</a>
+        <div class="my-kpi-strip" id="myKpis">
+          <div class="my-empty" style="padding:20px">Loading your dashboard...</div>
         </div>
-        <div class="card hidden" id="overviewApprovalsCard">
-          <h2>Pending Approvals</h2>
-          <div class="card-sub">Manual entries awaiting a decision</div>
-          <div id="overviewApprovals" class="muted">Loading...</div>
-          <a class="summary-link" href="#approvals">Open Approvals →</a>
+
+        <div class="card my-section-gap">
+          <h2>My Working Patterns</h2>
+          <div class="card-sub">When you worked each day (Karachi time)</div>
+          <div class="my-legend">
+            <span><i class="my-swatch sw-computer"></i>Computer Time</span>
+            <span><i class="my-swatch sw-manual"></i>Manual Time</span>
+            <span><i class="my-swatch sw-leave"></i>Leave Time</span>
+          </div>
+          <div id="myPatterns" class="muted">Loading...</div>
         </div>
-        <div class="card">
-          <h2>Hours Report — Summary</h2>
-          <div class="card-sub">Top contributors this week</div>
-          <div id="overviewReport" class="muted">Loading...</div>
-          <a class="summary-link" href="#reports">View Full Report →</a>
+
+        <div class="my-grid my-section-gap">
+          <div class="card">
+            <h2>Hours Tracked</h2>
+            <div class="card-sub">Dark green is over 9h, light green is under 6h</div>
+            <div id="myHoursChart" class="muted">Loading...</div>
+          </div>
+          <div class="card">
+            <h2>Productivity</h2>
+            <div class="card-sub">Based on web and app usage</div>
+            <div class="my-legend">
+              <span><i class="my-swatch sw-productive"></i>Productive</span>
+              <span><i class="my-swatch sw-neutral"></i>Neutral</span>
+              <span><i class="my-swatch sw-unproductive"></i>Unproductive</span>
+            </div>
+            <div id="myProductivityChart" class="muted">Loading...</div>
+          </div>
         </div>
-        <div class="card hidden" id="overviewProductivityCard">
-          <h2>Productivity — Summary</h2>
-          <div class="card-sub">Tracker activity and productive time this week (estimated)</div>
-          <div id="overviewProductivity" class="muted">Loading...</div>
-          <a class="summary-link" href="#reports">View Full Productivity Report →</a>
+
+        <div class="my-grid my-section-gap">
+          <div class="card">
+            <h2>Top Used Websites &amp; Apps</h2>
+            <div class="card-sub">Productive websites and apps</div>
+            <div id="myTopApps" class="muted">Loading...</div>
+          </div>
+          <div class="card">
+            <h2>Top Used Unproductive Websites &amp; Apps</h2>
+            <div class="card-sub">Unproductive websites and apps</div>
+            <div id="myTopUnproductive" class="muted">Loading...</div>
+          </div>
         </div>
-      </div>
+
+        <div class="my-grid">
+          <div class="card">
+            <h2>Top Projects</h2>
+            <div class="card-sub">Where your tracked time went</div>
+            <div id="myTopProjects" class="muted">Loading...</div>
+          </div>
+          <div class="card">
+            <h2>Top Tasks</h2>
+            <div class="card-sub">Your most worked-on tasks</div>
+            <div id="myTopTasks" class="muted">Loading...</div>
+          </div>
+        </div>
+        <p class="my-note" id="myDashboardNote"></p>
       </section>
 
-      <!-- MERA TIMER + MANUAL ENTRY -->
+      <!-- MY TIMER + MANUAL ENTRY -->
       <section class="page-section" id="section-timer" data-section="timer">
       <div class="grid">
         <div class="card timer-card" id="timerSection">
@@ -785,7 +947,6 @@ function showApp(){
   $('approvalsCard').classList.toggle('hidden', !manager);
   $('approvalsNav').classList.toggle('hidden', !manager);
   $('approvalsNavMobile').classList.toggle('hidden', !manager);
-  $('overviewApprovalsCard').classList.toggle('hidden', !manager);
   $('addProjectBox').classList.toggle('hidden', !manager);
   $('addUserBox').classList.toggle('hidden', !admin);
   $('payrollSection').classList.toggle('hidden', !admin);
@@ -810,9 +971,8 @@ function logout(){
 }
 
 function loadAll(){
-  loadEmployees(); loadProjects(); loadReport(); loadApprovals(); loadAttendance();
+  loadMyDashboard(); loadEmployees(); loadProjects(); loadApprovals(); loadAttendance();
   loadScreenshots(); loadLeave(); loadReports(); loadAttendanceReport();
-  loadProductivityOverview();
   if(isAdmin()) loadPayroll();
 }
 
@@ -820,7 +980,7 @@ function loadAll(){
    Hash routing: #dashboard #timer #attendance #reports #approvals
    #leave #screenshots #employees #projects #payroll */
 var SECTION_TITLES = {
-  dashboard:'Dashboard', timer:'My Timer', attendance:'Attendance',
+  dashboard:'My Dashboard', timer:'My Timer', attendance:'Attendance',
   reports:'Reports', approvals:'Approvals', leave:'Leave',
   screenshots:'Screenshots', employees:'Employees', projects:'Projects',
   payroll:'Payroll'
@@ -847,7 +1007,7 @@ function sectionAllowed(name){
 }
 function refreshSection(name){
   /* Section badalte hi us ka data taaza — sirf wohi loader, slow nahi */
-  if(name === 'dashboard'){ loadReport(); loadAttendance(); loadApprovals(); loadProductivityOverview(); }
+  if(name === 'dashboard'){ loadMyDashboard(); }
   else if(name === 'timer'){ loadProjects(); }
   else if(name === 'attendance'){ loadAttendance(); }
   else if(name === 'reports'){ loadReports(); loadAttendanceReport(); }
@@ -1094,11 +1254,269 @@ $('empDetailBlur').onchange = function(){
     });
 };
 
+/* My Dashboard — employee's own view (DM design, English UI) */
+var myRangePreset = 'today';
+var myDashboardCache = null;
+function myRange(){
+  var now = new Date(), today = isoDate(now);
+  if(myRangePreset === 'today') return {from: today, to: today};
+  if(myRangePreset === 'yesterday'){
+    var y = new Date(now); y.setDate(y.getDate() - 1);
+    return {from: isoDate(y), to: isoDate(y)};
+  }
+  if(myRangePreset === '7' || myRangePreset === '30'){
+    var start = new Date(now);
+    start.setDate(start.getDate() - (parseInt(myRangePreset, 10) - 1));
+    return {from: isoDate(start), to: today};
+  }
+  var from = $('myFrom').value, to = $('myTo').value;
+  if(!from || !to || to < from) return null;
+  return {from: from, to: to};
+}
+function setMyRangePreset(name){
+  myRangePreset = name;
+  Array.prototype.forEach.call(
+    document.querySelectorAll('#myTabs [data-my-range]'), function(b){
+      var on = b.getAttribute('data-my-range') === name;
+      b.classList.toggle('active-tab', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  $('myCustomRange').classList.toggle('open', name === 'custom');
+  if(name === 'custom' && !$('myFrom').value){
+    var now = new Date(), start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    $('myFrom').value = isoDate(start);
+    $('myTo').value = isoDate(now);
+  }
+}
+function fmtDuration(sec){
+  sec = Math.max(0, Math.round(sec || 0));
+  var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  if(m === 60){ h += 1; m = 0; }
+  if(h && m) return h + 'h ' + m + 'm';
+  if(h) return h + 'h';
+  return m + 'm';
+}
+function loadMyDashboard(){
+  var range = myRange();
+  if(!range){
+    setMsg('myDashboardMsg',
+      'Please choose a valid date range — To cannot be before From.', false);
+    return Promise.resolve();
+  }
+  setMsg('myDashboardMsg', '', true);
+  $('myRangeLabel').textContent = fmtDate(range.from) +
+    (range.to === range.from ? '' : ' – ' + fmtDate(range.to));
+  var qs = '?from=' + encodeURIComponent(range.from) +
+           '&to=' + encodeURIComponent(range.to);
+  return api('/api/my-dashboard' + qs).then(function(r){
+    if(!r.ok){
+      setMsg('myDashboardMsg', 'Could not load your dashboard: ' +
+        (r.data.error || r.status), false);
+      return;
+    }
+    myDashboardCache = r.data;
+    renderMyDashboard(r.data);
+  }).catch(function(){
+    setMsg('myDashboardMsg',
+      'Could not reach the server. Please try again.', false);
+  });
+}
+function myAppRows(rows, color){
+  if(!rows || !rows.length)
+    return '<div class="my-empty">No data for this period yet. ' +
+      'App usage from the desktop tracker will appear here.</div>';
+  var max = Math.max.apply(null, rows.map(function(a){
+    return a.seconds || 0; }).concat([1]));
+  return rows.map(function(a){
+    return '<div class="app-row"><div>' + esc(a.app_name) + '</div>' +
+      '<div class="app-bar ' + color + '"><i style="width:' +
+      Math.round((a.seconds || 0) / max * 100) + '%"></i></div>' +
+      '<div class="app-time num">' + fmtDuration(a.seconds) + '</div></div>';
+  }).join('');
+}
+function renderMyDashboard(d){
+  var k = d.kpis || {}, daily = d.daily || [];
+  if(me) $('myDashboardSub').textContent =
+    me.name + ' — your tracked time and productivity';
+  var prod = k.productive_percent;
+  var kpis = [
+    ['Time Tracked', fmtDuration(k.time_tracked_seconds),
+     'Approved time in this period', null],
+    ['Productive Websites & Apps',
+     prod == null ? '—' : prod + '%',
+     prod == null ? 'No app usage data yet' : 'Of tracked app time',
+     prod == null ? null : prod],
+    ['Average Activity',
+     k.avg_activity_percent == null ? '—' : k.avg_activity_percent + '%',
+     k.activity_samples ? k.activity_samples + ' tracker samples'
+                        : 'No tracker activity yet',
+     k.avg_activity_percent],
+    ['Manual Time', fmtDuration(k.manual_seconds),
+     k.pending_manual_seconds
+       ? fmtDuration(k.pending_manual_seconds) + ' pending approval'
+       : 'Approved manual entries', null],
+    ['Paid Leave Time', (k.leave_days || 0) +
+       (k.leave_days === 1 ? ' day' : ' days'),
+     'Approved leave in this period', null]
+  ];
+  $('myKpis').innerHTML = kpis.map(function(x){
+    return '<div class="my-kpi"><div class="l">' + esc(x[0]) +
+      '</div><div class="n num">' + esc(x[1]) + '</div>' +
+      (x[3] == null ? '' : '<div class="my-meter"><i style="width:' +
+        Math.max(0, Math.min(100, x[3])) + '%"></i></div>') +
+      '<div class="hint">' + esc(x[2]) + '</div></div>';
+  }).join('');
+
+  /* My Working Patterns — 24-hour timeline per day */
+  var patterns = d.working_patterns || [];
+  $('myPatterns').innerHTML = patterns.length ?
+    '<div class="patterns-wrap"><table class="patterns"><tr><th>Date</th>' +
+    '<th>Time Worked</th><th>Start Time</th><th>End Time</th>' +
+    '<th>24-Hour Timeline</th></tr>' +
+    patterns.map(function(day){
+      var segs = (day.leave ? '<div class="leave-band" title="Leave"></div>' : '') +
+        (day.segments || []).map(function(s){
+          var left = s.start_minutes / 1440 * 100;
+          var width = Math.max(0.35,
+            (s.end_minutes - s.start_minutes) / 1440 * 100);
+          return '<div class="seg ' + esc(s.type) + '" style="left:' + left +
+            '%;width:' + width + '%" title="' +
+            esc((s.type === 'manual' ? 'Manual Time' : 'Computer Time') +
+              ' • ' + (s.project || '') + (s.task ? ' / ' + s.task : '')) +
+            '"></div>';
+        }).join('');
+      return '<tr' + (day.is_weekend ? ' class="weekend-row"' : '') +
+        '><td class="pattern-date">' + fmtDate(day.date) +
+        ' <span class="muted">' + esc(day.weekday) + '</span></td>' +
+        '<td class="num">' + fmtDuration(day.seconds) + '</td>' +
+        '<td class="num">' + esc(day.start_time || '—') + '</td>' +
+        '<td class="num">' + esc(day.end_time || '—') + '</td>' +
+        '<td><div class="timeline">' + segs + '</div></td></tr>';
+    }).join('') + '</table></div>' +
+    '<div class="timeline-hours"><span>12 AM</span><span>6 AM</span>' +
+    '<span>12 PM</span><span>6 PM</span><span>12 AM</span></div>'
+    : '<div class="my-empty">No days in this period.</div>';
+
+  /* Hours Tracked — over 9h dark green, under 6h light green */
+  var maxHours = Math.max.apply(null, daily.map(function(x){
+    return x.seconds || 0; }).concat([9 * 3600]));
+  $('myHoursChart').innerHTML = daily.length ?
+    '<div class="my-chart">' + daily.map(function(x){
+      var h = Math.max(2, Math.round((x.seconds || 0) / maxHours * 145));
+      var cls = x.seconds > 9 * 3600 ? 'bar-over'
+        : (x.seconds < 6 * 3600 ? 'bar-under' : 'bar-normal');
+      return '<div class="col" title="' + fmtDate(x.date) + ': ' +
+        fmtDuration(x.seconds) + '"><div class="bar-fill ' + cls +
+        '" style="height:' + h + 'px"></div><span>' +
+        esc(String(x.date).slice(8)) + ' ' + esc(x.weekday) + '</span></div>';
+    }).join('') + '</div>'
+    : '<div class="my-empty">No tracked time in this period.</div>';
+
+  /* Productivity — stacked productive / neutral / unproductive */
+  var maxAppDay = Math.max.apply(null, daily.map(function(x){
+    return (x.productive_seconds || 0) + (x.neutral_seconds || 0) +
+      (x.unproductive_seconds || 0); }).concat([1]));
+  var hasAppData = daily.some(function(x){
+    return (x.productive_seconds || 0) + (x.neutral_seconds || 0) +
+      (x.unproductive_seconds || 0) > 0; });
+  $('myProductivityChart').innerHTML = hasAppData ?
+    '<div class="my-chart">' + daily.map(function(x){
+      var total = (x.productive_seconds || 0) + (x.neutral_seconds || 0) +
+        (x.unproductive_seconds || 0);
+      var height = Math.max(2, Math.round(total / maxAppDay * 145));
+      function part(secs, cls){
+        if(!secs) return '';
+        return '<i class="' + cls + '" style="height:' +
+          Math.max(2, Math.round(secs / maxAppDay * 145)) + 'px"></i>';
+      }
+      return '<div class="col" title="' + fmtDate(x.date) +
+        ' • Productive ' + fmtDuration(x.productive_seconds) +
+        ' • Neutral ' + fmtDuration(x.neutral_seconds) +
+        ' • Unproductive ' + fmtDuration(x.unproductive_seconds) +
+        '"><div class="stack" style="height:' + height + 'px">' +
+        part(x.productive_seconds, 'stack-productive') +
+        part(x.neutral_seconds, 'stack-neutral') +
+        part(x.unproductive_seconds, 'stack-unproductive') +
+        '</div><span>' + esc(String(x.date).slice(8)) + ' ' +
+        esc(x.weekday) + '</span></div>';
+    }).join('') + '</div>'
+    : '<div class="my-empty">No web and app usage yet. Once the desktop ' +
+      'tracker sends app usage, your productivity will appear here.</div>';
+
+  $('myTopApps').innerHTML = myAppRows(d.top_productive_apps, 'green');
+  $('myTopUnproductive').innerHTML =
+    myAppRows(d.top_unproductive_apps, 'red');
+
+  /* Top Projects — donut with total in the centre */
+  var projects = d.top_projects || [];
+  var colors = ['#22c55e', '#0e9f8a', '#38bdf8', '#a78bfa',
+                '#f59e0b', '#f472b6', '#94a3b8', '#a89a8c'];
+  if(projects.length && k.time_tracked_seconds){
+    var circumference = 2 * Math.PI * 64, offset = 0;
+    var circles = projects.map(function(p, i){
+      var frac = (p.seconds || 0) / k.time_tracked_seconds;
+      var dash = frac * circumference;
+      var circle = '<circle cx="84" cy="84" r="64" fill="none" stroke="' +
+        colors[i % colors.length] + '" stroke-width="24" ' +
+        'stroke-dasharray="' + dash + ' ' + (circumference - dash) +
+        '" stroke-dashoffset="' + (-offset) + '"></circle>';
+      offset += dash;
+      return circle;
+    }).join('');
+    $('myTopProjects').innerHTML = '<div class="donut-wrap">' +
+      '<div class="donut"><svg width="168" height="168" viewBox="0 0 168 168">' +
+      '<circle cx="84" cy="84" r="64" fill="none" stroke="#eef2f6" ' +
+      'stroke-width="24"></circle>' + circles + '</svg>' +
+      '<div class="donut-center"><b class="num">' +
+      fmtDuration(k.time_tracked_seconds) + '</b><span>Total</span></div></div>' +
+      '<div class="donut-legend">' + projects.map(function(p, i){
+        return '<div class="app-row"><div><span class="project-dot" ' +
+          'style="background:' + colors[i % colors.length] + '"></span>' +
+          esc(p.name) + '</div><div class="app-time num">' +
+          fmtDuration(p.seconds) + '</div><div class="muted num">' +
+          Number(p.percent || 0).toFixed(1) + '%</div></div>';
+      }).join('') + '</div></div>';
+  } else {
+    $('myTopProjects').innerHTML =
+      '<div class="my-empty">No project time in this period yet.</div>';
+  }
+
+  var tasks = d.top_tasks || [];
+  $('myTopTasks').innerHTML = tasks.length ? tasks.map(function(t){
+    return '<div class="task-row"><div>' + esc(t.title) +
+      '<br><span class="project-tag">' + esc(t.project) + '</span></div>' +
+      '<div class="app-time num">' + fmtDuration(t.seconds) + '</div></div>';
+  }).join('')
+    : '<div class="my-empty">No tasks in this period yet. Add a task ' +
+      'name when you start the timer and it will appear here.</div>';
+
+  $('myDashboardNote').textContent = d.classification_note || '';
+}
+Array.prototype.forEach.call(
+  document.querySelectorAll('#myTabs [data-my-range]'), function(b){
+    b.onclick = function(){
+      setMyRangePreset(b.getAttribute('data-my-range'));
+      if(myRangePreset !== 'custom') loadMyDashboard();
+    };
+  });
+$('myRangeApply').onclick = loadMyDashboard;
+$('myExportBtn').onclick = function(){
+  var range = myRange();
+  if(!range){
+    setMsg('myDashboardMsg', 'Please choose a valid date range.', false);
+    return;
+  }
+  downloadReportCsv('/api/my-dashboard?format=csv&from=' + range.from +
+    '&to=' + range.to,
+    'my-dashboard-' + range.from + '-to-' + range.to + '.csv',
+    'myDashboardMsg');
+};
+
 function loadEmployees(){
   return api('/api/employees').then(function(r){
     if(!r.ok) return;
     var rows = r.data.employees || [];
-    $('kEmployees').textContent = rows.length;
     var html = '<table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>';
     rows.forEach(function(u){
       html += '<tr><td><span class="emp"><span class="avatar">' +
@@ -1125,7 +1543,6 @@ function loadProjects(){
   return api('/api/projects').then(function(r){
     if(!r.ok) return;
     projectsCache = r.data.projects || [];
-    $('kProjects').textContent = projectsCache.length;
     fillProjectSelects();
     if(!projectsCache.length){ $('projectsList').textContent = 'No projects yet.'; return; }
     var html = '<table><tr><th>Project</th><th>Client</th><th></th></tr>';
@@ -1165,52 +1582,11 @@ function loadTasks(pid, name){
   });
 }
 
-function loadReport(){
-  var now = new Date();
-  var monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  var path = '/api/reports/hours?from=' + isoDate(monday) + '&to=' + isoDate(now) + '&group=day';
-  return api(path).then(function(r){
-    if(!r.ok){ $('overviewReport').textContent = 'Could not load the report.'; return; }
-    var rows = r.data.report || [];
-    var today = isoDate(now), perUser = {}, todayTotal = 0, weekTotal = 0;
-    rows.forEach(function(row){
-      var u = perUser[row.user_id] || (perUser[row.user_id] =
-        {id: row.user_id, name: row.name, today:0, week:0});
-      u.week += row.seconds; weekTotal += row.seconds;
-      if(row.period === today){ u.today += row.seconds; todayTotal += row.seconds; }
-    });
-    $('kToday').textContent = fmtHours(todayTotal);
-    $('kWeek').textContent = fmtHours(weekTotal);
-    var list = Object.keys(perUser).map(function(k){ return perUser[k]; })
-      .sort(function(a,b){ return b.week - a.week; });
-    if(!list.length){
-      $('overviewReport').textContent = 'No approved time this week yet.';
-      return;
-    }
-    $('overviewReport').innerHTML = '<table><tr><th>Employee</th><th>Today</th>' +
-      '<th>This Week</th></tr>' + list.slice(0, 5).map(function(u){
-        return '<tr><td>' + empLink(u.id, u.name) + '</td><td>' +
-          fmtHours(u.today) + '</td><td>' + fmtHours(u.week) + '</td></tr>';
-      }).join('') + '</table>';
-    bindEmpLinks();
-  }).catch(function(){
-    $('overviewReport').textContent = 'Could not load the report.';
-  });
-}
-
 function loadApprovals(){
-  if(!me || ['owner','admin','manager'].indexOf(me.role) < 0){ $('kPending').textContent = '—'; return; }
+  if(!me || ['owner','admin','manager'].indexOf(me.role) < 0){ return; }
   return api('/api/approvals').then(function(r){
     if(!r.ok) return;
     var rows = r.data.pending || [];
-    $('kPending').textContent = rows.length;
-    $('overviewApprovals').innerHTML = rows.length ?
-      '<p style="margin:0"><b>' + rows.length + '</b> manual ' +
-      (rows.length === 1 ? 'entry' : 'entries') +
-      ' awaiting a decision — ' +
-      rows.slice(0, 3).map(function(row){ return esc(row.name); }).join(', ') +
-      (rows.length > 3 ? ' and more' : '') + '.</p>' :
-      'No pending entries. Everything is approved.';
     if(!rows.length){ $('approvalsList').textContent = 'No pending entries. Everything is approved.'; return; }
     var html = '<table><tr><th>Employee</th><th>Date</th><th>Hours</th><th>Note</th><th></th></tr>';
     rows.forEach(function(row){
@@ -1224,7 +1600,7 @@ function loadApprovals(){
     bindEmpLinks();
     function decide(id, decision){
       api('/api/approvals/' + id, {method:'POST', body:{decision:decision}})
-        .then(function(){ loadApprovals(); loadReport(); });
+        .then(function(){ loadApprovals(); loadMyDashboard(); });
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-approve]'), function(b){
       b.onclick = function(){ decide(b.getAttribute('data-approve'), 'approved'); }; });
@@ -1357,17 +1733,8 @@ function loadAttendance(){
     var rows = r.data.attendance || [];
     if(!rows.length){
       $('attendanceList').textContent = 'No one has clocked in yet today.';
-      $('overviewAttendance').textContent = 'No one has clocked in yet today.';
       return;
     }
-    var present = rows.filter(function(a){ return a.clock_in; });
-    $('overviewAttendance').innerHTML =
-      '<p style="margin:0 0 8px"><b>' + present.length + '</b> employees are present today.</p>' +
-      present.slice(0, 5).map(function(a){
-        return '<div><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
-          '"></span>' + empLink(a.user_id, a.name || ('User ' + a.user_id)) +
-          ' <span class="muted">since ' + fmtTime(a.clock_in) + '</span></div>';
-      }).join('');
     var html = '<table><tr><th>Employee</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>';
     rows.forEach(function(a){
       html += '<tr><td><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
@@ -1657,27 +2024,6 @@ function loadAttendanceReport(){
       $('attendanceReportTable').textContent = 'Could not load the attendance report.';
     });
 }
-function loadProductivityOverview(){
-  var now = new Date();
-  var qs = '?from=' + isoDate(mondayOf(now)) + '&to=' + isoDate(now);
-  return api('/api/reports/productivity' + qs).then(function(r){
-    var card = $('overviewProductivityCard');
-    if(!r.ok || !r.data.has_data){ card.classList.add('hidden'); return; }
-    card.classList.remove('hidden');
-    var d = r.data;
-    var top = (d.employees || []).filter(function(u){
-      return u.avg_activity_percent != null; })[0];
-    $('overviewProductivity').innerHTML =
-      '<p style="margin:0 0 8px">Average activity this week is <b>' +
-      (d.avg_activity_percent == null ? '—' : d.avg_activity_percent + '%') +
-      '</b>, productive time <b>' +
-      (d.productive_percent == null ? '—' : d.productive_percent + '%') +
-      '</b> <span class="muted">(estimated)</span>.</p>' +
-      (top ? '<div>Highest activity: ' + empLink(top.user_id, top.name) +
-        ' <span class="muted">' + top.avg_activity_percent + '%</span></div>' : '');
-    bindEmpLinks();
-  }).catch(function(){ $('overviewProductivityCard').classList.add('hidden'); });
-}
 function downloadReportCsv(path, filename, msgId){
   setMsg(msgId, 'Preparing CSV...', true);
   var headers = {};
@@ -1957,7 +2303,7 @@ $('timerStop').onclick = function(){
     setTimerUI(false);
     if(r.ok){
       setMsg('timerMsg', 'Timer stopped. Worked: ' + fmtHours(r.data.duration_seconds || 0), true);
-      loadReport();
+      loadMyDashboard();
     } else setMsg('timerMsg', 'Error: ' + (r.data.error || r.status), false);
   }).catch(function(){ setMsg('timerMsg', 'Could not reach the server.', false); });
 };
@@ -3098,6 +3444,363 @@ def attendance_csv(report):
          "Expected Days (Mon-Fri, elapsed)"], rows)
 
 
+# ---------- my dashboard (employee's own Time Doctor-style view) ----------
+# DM's own design/branding; layout inspired by common time-tracking
+# dashboards. Only the signed-in user's data is ever returned.
+# Meeting/mobile time are not tracked by DM yet, so they are omitted
+# rather than shown as invented numbers.
+PKT = timezone(timedelta(hours=5), "PKT")
+
+
+def parse_my_dashboard_range(q):
+    """?from&to -> ((from_date, to_date), None) or (None, error).
+    Default: today (Karachi). Max range 366 days."""
+    today = datetime.now(PKT).date()
+    raw_from = q.get("from") or today.isoformat()
+    raw_to = q.get("to") or raw_from
+    try:
+        d_from = date.fromisoformat(raw_from)
+        d_to = date.fromisoformat(raw_to)
+    except ValueError:
+        return None, "Enter from/to dates in YYYY-MM-DD format"
+    if d_to < d_from:
+        return None, "To date cannot be before From date"
+    if (d_to - d_from).days > 366:
+        return None, "Date range is too large (maximum 366 days)"
+    return (d_from, d_to), None
+
+
+def _pkt(value):
+    dt = services.parse_iso(value)
+    return dt.astimezone(PKT) if dt else None
+
+
+def my_dashboard(db, company_id, uid, d_from, d_to):
+    """Signed-in user's own dashboard data for a Karachi date range.
+
+    Approved time only (a running timer counts up to now). Manual time
+    is split out; pending manual entries are reported separately and
+    never counted in totals. Working-pattern segments and daily totals
+    use Asia/Karachi (UTC+05:00) days.
+    """
+    ensure_leave_schema(db)
+    ensure_screenshot_schema(db)
+    user = db.query_one(
+        "SELECT id, name, email, role FROM users"
+        " WHERE id=%s AND company_id=%s", (uid, company_id))
+    if not user:
+        return None
+    # Query a little wider than the range: a Karachi day starts at
+    # 19:00 UTC the previous day, and entries can cross midnight.
+    q_from = (d_from - timedelta(days=2)).isoformat()
+    q_to = (d_to + timedelta(days=2)).isoformat()
+    entries = db.query(
+        "SELECT te.id, te.project_id, p.name AS project_name,"
+        " te.task_id, t.title AS task_title, te.started_at, te.ended_at,"
+        " te.duration_seconds, te.activity_percent, te.is_manual,"
+        " te.approval_status, te.note"
+        " FROM time_entries te"
+        " LEFT JOIN projects p ON p.id = te.project_id"
+        " LEFT JOIN tasks t ON t.id = te.task_id"
+        " WHERE te.user_id=%s AND te.started_at >= %s"
+        " AND te.started_at < (%s::date + INTERVAL '1 day')"
+        " AND te.approval_status IN ('approved','pending')"
+        " ORDER BY te.started_at",
+        (uid, q_from, q_to))
+    app_rows = db.query(
+        "SELECT app_name, seconds_used, productivity, recorded_at"
+        " FROM app_usage WHERE user_id=%s AND recorded_at >= %s"
+        " AND recorded_at < (%s::date + INTERVAL '1 day')"
+        " ORDER BY recorded_at",
+        (uid, q_from, q_to))
+    shots = db.query(
+        "SELECT activity_percent, taken_at FROM screenshots"
+        " WHERE user_id=%s AND activity_percent IS NOT NULL"
+        " AND taken_at >= %s"
+        " AND taken_at < (%s::date + INTERVAL '1 day')",
+        (uid, q_from, q_to))
+    leave_rows = db.query(
+        "SELECT start_date, end_date, leave_type FROM leave_requests"
+        " WHERE user_id=%s AND status='approved'"
+        " AND end_date >= %s AND start_date <= %s",
+        (uid, d_from.isoformat(), d_to.isoformat()))
+
+    days = {}
+    day = d_from
+    while day <= d_to:
+        days[day.isoformat()] = {
+            "date": day.isoformat(),
+            "weekday": day.strftime("%a"),
+            "is_weekend": day.weekday() >= 5,
+            "seconds": 0, "computer_seconds": 0, "manual_seconds": 0,
+            "start_time": None, "end_time": None, "segments": [],
+            "leave": False, "leave_types": [],
+            "productive_seconds": 0, "neutral_seconds": 0,
+            "unproductive_seconds": 0,
+        }
+        day += timedelta(days=1)
+
+    leave_days = 0
+    for lr in leave_rows:
+        start, end = _as_date(lr.get("start_date")), _as_date(lr.get("end_date"))
+        if not start or not end:
+            continue
+        day = max(start, d_from)
+        last = min(end, d_to)
+        while day <= last:
+            info = days[day.isoformat()]
+            if not info["leave"]:
+                leave_days += 1
+            info["leave"] = True
+            ltype = lr.get("leave_type") or "casual"
+            if ltype not in info["leave_types"]:
+                info["leave_types"].append(ltype)
+            day += timedelta(days=1)
+
+    now_pkt = datetime.now(PKT)
+    total_seconds = manual_seconds = pending_manual_seconds = 0
+    projects, tasks = {}, {}
+    entry_activity = []
+    for e in entries:
+        started = _pkt(e.get("started_at"))
+        if not started:
+            continue
+        ended = _pkt(e.get("ended_at"))
+        running = ended is None
+        if running:
+            ended = now_pkt
+        if ended < started:
+            ended = started
+        span = int((ended - started).total_seconds())
+        if e.get("duration_seconds") is not None:
+            duration = int(float(e["duration_seconds"]))
+        else:
+            duration = span
+        # Only count entries that touch the requested Karachi range.
+        if ended.date() < d_from or started.date() > d_to:
+            continue
+        if e.get("approval_status") == "pending":
+            if e.get("is_manual"):
+                pending_manual_seconds += duration
+            continue
+        total_seconds += duration
+        if e.get("is_manual"):
+            manual_seconds += duration
+        if e.get("activity_percent") is not None:
+            try:
+                entry_activity.append(float(e["activity_percent"]))
+            except (TypeError, ValueError):
+                pass
+        pname = e.get("project_name") or "No Project"
+        proj = projects.setdefault(
+            pname, {"project_id": e.get("project_id"), "name": pname,
+                    "seconds": 0, "entries": 0})
+        proj["seconds"] += duration
+        proj["entries"] += 1
+        tname = e.get("task_title") or (e.get("note") or "").strip() or None
+        if tname:
+            key = (tname, pname)
+            task = tasks.setdefault(
+                key, {"title": tname, "project": pname,
+                      "seconds": 0, "entries": 0})
+            task["seconds"] += duration
+            task["entries"] += 1
+        # Split the clock span across Karachi days for the timeline.
+        # If tracked duration differs from the span (breaks), scale the
+        # per-day seconds so daily totals still add up to the KPI total.
+        scale = (duration / span) if span > 0 else 0
+        cursor = started
+        while cursor.date() <= ended.date():
+            day_start = datetime(cursor.year, cursor.month, cursor.day,
+                                 tzinfo=PKT)
+            day_end = day_start + timedelta(days=1)
+            seg_start = max(cursor, day_start)
+            seg_end = min(ended, day_end)
+            if seg_end > seg_start and seg_start.date().isoformat() in days:
+                info = days[seg_start.date().isoformat()]
+                seg_seconds = int(round(
+                    (seg_end - seg_start).total_seconds() * scale))
+                info["seconds"] += seg_seconds
+                if e.get("is_manual"):
+                    info["manual_seconds"] += seg_seconds
+                else:
+                    info["computer_seconds"] += seg_seconds
+                start_min = seg_start.hour * 60 + seg_start.minute
+                end_min = seg_end.hour * 60 + seg_end.minute
+                if seg_end == day_end:
+                    end_min = 1440
+                if end_min <= start_min:
+                    end_min = min(1440, start_min + 1)
+                info["segments"].append({
+                    "start_minutes": start_min,
+                    "end_minutes": end_min,
+                    "type": "manual" if e.get("is_manual") else "computer",
+                    "project": pname,
+                    "task": tname,
+                    "running": running,
+                })
+                start_label = seg_start.strftime("%H:%M")
+                end_label = ("24:00" if seg_end == day_end
+                             else seg_end.strftime("%H:%M"))
+                if info["start_time"] is None or start_label < info["start_time"]:
+                    info["start_time"] = start_label
+                if info["end_time"] is None or end_label > info["end_time"]:
+                    info["end_time"] = end_label
+            cursor = day_end
+            if cursor >= ended:
+                break
+
+    apps = {}
+    app_total = productive = neutral = unproductive = 0
+    for a in app_rows:
+        recorded = _pkt(a.get("recorded_at"))
+        if not recorded or not (d_from <= recorded.date() <= d_to):
+            continue
+        secs = int(float(a.get("seconds_used") or 0))
+        if secs <= 0:
+            continue
+        label = classify_app(a.get("app_name"), a.get("productivity"))
+        name = a.get("app_name") or "Unknown"
+        app = apps.setdefault(name, {
+            "app_name": name, "seconds": 0, "productive_seconds": 0,
+            "neutral_seconds": 0, "unproductive_seconds": 0})
+        app["seconds"] += secs
+        app[label + "_seconds"] += secs
+        app_total += secs
+        if label == "productive":
+            productive += secs
+        elif label == "unproductive":
+            unproductive += secs
+        else:
+            neutral += secs
+        info = days[recorded.date().isoformat()]
+        info[label + "_seconds"] += secs
+
+    def app_list(label, limit=5):
+        rows = []
+        for app in apps.values():
+            secs = app[label + "_seconds"]
+            if secs > 0:
+                rows.append({"app_name": app["app_name"], "seconds": secs,
+                             "hours": round(secs / 3600.0, 2),
+                             "classification": label})
+        rows.sort(key=lambda r: (-r["seconds"], r["app_name"]))
+        return rows[:limit]
+
+    shot_values = []
+    for s in shots:
+        taken = _pkt(s.get("taken_at"))
+        if taken and d_from <= taken.date() <= d_to:
+            try:
+                shot_values.append(float(s["activity_percent"]))
+            except (TypeError, ValueError):
+                pass
+    activity_values = shot_values or entry_activity
+    labelled = productive + neutral + unproductive
+
+    daily = []
+    for key in sorted(days):
+        info = days[key]
+        info["hours"] = round(info["seconds"] / 3600.0, 2)
+        info["segments"].sort(key=lambda s: s["start_minutes"])
+        daily.append(info)
+    project_list = sorted(projects.values(), key=lambda p: -p["seconds"])
+    for p in project_list:
+        p["hours"] = round(p["seconds"] / 3600.0, 2)
+        p["percent"] = (round(p["seconds"] * 100.0 / total_seconds, 1)
+                        if total_seconds else 0)
+    task_list = sorted(tasks.values(), key=lambda t: -t["seconds"])[:8]
+    for t in task_list:
+        t["hours"] = round(t["seconds"] / 3600.0, 2)
+
+    return {
+        "user": user,
+        "from": d_from.isoformat(), "to": d_to.isoformat(),
+        "timezone": "(UTC +05:00) Karachi",
+        "kpis": {
+            "time_tracked_seconds": total_seconds,
+            "time_tracked_hours": round(total_seconds / 3600.0, 2),
+            "manual_seconds": manual_seconds,
+            "manual_hours": round(manual_seconds / 3600.0, 2),
+            "pending_manual_seconds": pending_manual_seconds,
+            "pending_manual_hours": round(pending_manual_seconds / 3600.0, 2),
+            "computer_seconds": total_seconds - manual_seconds,
+            "leave_days": leave_days,
+            "productive_percent": (
+                round(productive * 100.0 / labelled, 1) if labelled else None),
+            "unproductive_percent": (
+                round(unproductive * 100.0 / labelled, 1)
+                if labelled else None),
+            "neutral_percent": (
+                round(neutral * 100.0 / labelled, 1) if labelled else None),
+            "avg_activity_percent": (
+                round(sum(activity_values) / len(activity_values), 1)
+                if activity_values else None),
+            "activity_samples": len(activity_values),
+            "app_seconds": app_total,
+            "app_hours": round(app_total / 3600.0, 2),
+        },
+        "daily": daily,
+        "working_patterns": list(reversed(daily)),
+        "top_productive_apps": app_list("productive"),
+        "top_unproductive_apps": app_list("unproductive"),
+        "top_neutral_apps": app_list("neutral"),
+        "top_projects": project_list[:8],
+        "top_tasks": task_list,
+        "classification_note": (
+            "Productive/unproductive is estimated from the app name. "
+            "Meeting and mobile time are not tracked in DM yet."),
+    }
+
+
+def my_dashboard_csv(report):
+    k = report["kpis"]
+    rows = [
+        ["Name", report["user"]["name"]],
+        ["Email", report["user"].get("email") or ""],
+        ["From", report["from"]], ["To", report["to"]],
+        ["Timezone", report["timezone"]],
+        ["Time Tracked (hours)", "%.2f" % k["time_tracked_hours"]],
+        ["Manual Time (hours)", "%.2f" % k["manual_hours"]],
+        ["Pending Manual Time (hours)",
+         "%.2f" % k["pending_manual_hours"]],
+        ["Paid Leave (days)", k["leave_days"]],
+        ["Productive Websites & Apps %",
+         "" if k["productive_percent"] is None
+         else "%.1f" % k["productive_percent"]],
+        ["Average Activity %",
+         "" if k["avg_activity_percent"] is None
+         else "%.1f" % k["avg_activity_percent"]],
+        [],
+        ["Date", "Time Worked (hours)", "Start Time", "End Time",
+         "Manual (hours)", "Leave"],
+    ]
+    rows += [[d["date"], "%.2f" % d["hours"], d["start_time"] or "",
+              d["end_time"] or "",
+              "%.2f" % (d["manual_seconds"] / 3600.0),
+              "Yes" if d["leave"] else ""]
+             for d in report["daily"]]
+    rows.append([])
+    rows.append(["Top Productive Websites & Apps", "Hours"])
+    rows += [[a["app_name"], "%.2f" % a["hours"]]
+             for a in report["top_productive_apps"]]
+    rows.append([])
+    rows.append(["Top Unproductive Websites & Apps", "Hours"])
+    rows += [[a["app_name"], "%.2f" % a["hours"]]
+             for a in report["top_unproductive_apps"]]
+    rows.append([])
+    rows.append(["Top Projects", "Hours", "%"])
+    rows += [[p["name"], "%.2f" % p["hours"], "%.1f" % p["percent"]]
+             for p in report["top_projects"]]
+    rows.append([])
+    rows.append(["Top Tasks", "Project", "Hours"])
+    rows += [[t["title"], t["project"], "%.2f" % t["hours"]]
+             for t in report["top_tasks"]]
+    rows.append([])
+    rows.append(["Note", report["classification_note"]])
+    return _csv_text(["My Dashboard"], rows)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -3206,6 +3909,29 @@ class Handler(BaseHTTPRequestHandler):
                 row = db.query_one(
                     "SELECT id, company_id, name, email, role FROM users WHERE id=%s", (uid,))
                 return self._send(200, {"user": row})
+
+            if path == "/api/my-dashboard" and method == "GET":
+                # Own data only — even managers/owners see only themselves
+                # here; team views live in Employees/Reports.
+                if q.get("user_id"):
+                    try:
+                        requested = int(q["user_id"])
+                    except ValueError:
+                        return self._send(400, {"error": "user_id must be a number"})
+                    if requested != uid:
+                        return self._send(403, {"error": "My Dashboard only shows your own data"})
+                rng, err = parse_my_dashboard_range(q)
+                if err:
+                    return self._send(400, {"error": err})
+                report = my_dashboard(db, cid, uid, rng[0], rng[1])
+                if report is None:
+                    return self._send(404, {"error": "Employee not found"})
+                if (q.get("format") or "").lower() == "csv":
+                    return self._send_csv(
+                        "my-dashboard-%s-to-%s.csv"
+                        % (report["from"], report["to"]),
+                        my_dashboard_csv(report))
+                return self._send(200, report)
 
             if path == "/api/employees" and method == "GET":
                 if role in ADMIN_ROLES:
