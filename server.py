@@ -196,10 +196,30 @@ td .emp .avatar{width:30px;height:30px;font-size:12px}
 .footer-note{color:var(--dim);font-size:12.5px;margin-top:6px}
 a.emp-link{color:var(--text);font-weight:600;cursor:pointer}
 a.emp-link:hover{color:var(--accent-dark);text-decoration:underline}
+/* Employee detail — bara popup (modal), page peeche dhundla */
+body.modal-open{overflow:hidden}
+.modal-overlay{position:fixed;inset:0;z-index:100;background:rgba(10,31,48,.58);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;padding:22px}
+.modal-box{background:var(--bg);width:min(1060px,100%);
+  max-height:calc(100vh - 44px);max-height:calc(100dvh - 44px);
+  display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
+  box-shadow:0 24px 70px rgba(10,31,48,.4)}
+.modal-head{flex:0 0 auto;background:var(--surface);
+  border-bottom:1px solid var(--border);padding:16px 20px 14px}
+.modal-head .msg{margin-top:8px}
+.modal-head .msg:empty{display:none}
+.modal-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;padding:18px 20px 8px}
+.modal-body .card{margin-bottom:16px}
+.modal-close{flex:0 0 auto;width:42px;height:42px;border-radius:50%;
+  padding:0;margin:0;font-size:19px;line-height:1;background:#f1f5f9;
+  color:var(--text);border:1px solid var(--border)}
+.modal-close:hover{background:#fee2e2;color:var(--red)}
 .detail-head{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 .detail-person{display:flex;align-items:center;gap:14px;min-width:0}
 .detail-person .avatar{width:54px;height:54px;font-size:19px}
-.detail-person h2{font-size:21px}
+.detail-person h2{font-size:21px;margin:0}
 .detail-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .detail-controls>div{min-width:160px}
 .detail-controls label{margin-top:0}
@@ -229,6 +249,15 @@ a.emp-link:hover{color:var(--accent-dark);text-decoration:underline}
   main.content{padding:18px 14px 40px}
   .timer{font-size:36px}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+  /* Mobile par popup poori screen, close button hamesha oopar dikhe */
+  .modal-overlay{padding:0}
+  .modal-box{width:100%;height:100%;max-height:100dvh;border-radius:0}
+  .modal-head{padding:12px 14px 10px}
+  .modal-body{padding:14px 14px 4px}
+  .detail-person .avatar{width:44px;height:44px;font-size:16px}
+  .detail-person h2{font-size:18px}
+  .detail-controls{flex-wrap:nowrap;align-items:flex-end}
+  .detail-controls>div{min-width:0;flex:1}
 }
 </style>
 </head>
@@ -298,59 +327,6 @@ a.emp-link:hover{color:var(--accent-dark);text-decoration:underline}
         <a href="#screenshotsSection">Screenshots</a>
         <a href="#payrollSection" id="payrollNavMobile" class="hidden">Payroll</a>
       </nav>
-
-      <div class="card hidden" id="employeeDetailSection">
-        <div class="detail-head">
-          <div class="detail-person">
-            <div class="avatar" id="empDetailAvatar">–</div>
-            <div>
-              <h2 id="empDetailName">Employee Detail</h2>
-              <div class="muted" id="empDetailMeta"></div>
-            </div>
-          </div>
-          <div class="detail-controls">
-            <div><label for="empDetailMonth">Mahina</label>
-              <input id="empDetailMonth" type="month"></div>
-            <button id="empDetailBack" class="ghost">← Wapas</button>
-          </div>
-        </div>
-        <div id="empDetailMsg" class="msg"></div>
-
-        <div class="kpis" id="empDetailKpis" style="margin-top:16px"></div>
-
-        <div id="empDetailPay"></div>
-
-        <div class="grid">
-          <div>
-            <h2 style="margin-top:8px">Roz ke Hours</h2>
-            <div class="card-sub">Is mahine har din kitna approved kaam hua</div>
-            <div id="empDetailDaily" class="muted">Load ho raha hai...</div>
-          </div>
-          <div>
-            <h2 style="margin-top:8px">Projects par Waqt</h2>
-            <div class="card-sub">Kis project par kitne ghante lage</div>
-            <div id="empDetailProjects" class="muted">Load ho raha hai...</div>
-            <div id="empDetailActivity"></div>
-          </div>
-        </div>
-
-        <h2 style="margin-top:22px">Attendance — Is Mahine</h2>
-        <div class="card-sub">Kis din clock in/out hua</div>
-        <div id="empDetailAttendance" class="muted">Load ho raha hai...</div>
-
-        <h2 style="margin-top:22px">Chhuttiyan (Leave)</h2>
-        <div class="card-sub" id="empDetailLeaveSummary"></div>
-        <div id="empDetailLeave" class="muted">Load ho raha hai...</div>
-
-        <div class="shots-head" style="margin-top:22px">
-          <div>
-            <h2>Taaza Screenshots</h2>
-            <div class="card-sub" style="margin-bottom:0">Desktop tracker se aayi aakhri screenshots (tasveer par click = bari)</div>
-          </div>
-          <label><input type="checkbox" id="empDetailBlur" checked> Blur rakho (privacy)</label>
-        </div>
-        <div id="empDetailShots" class="muted" style="margin-top:14px">Load ho raha hai...</div>
-      </div>
 
       <div class="kpis">
         <div class="kpi"><div class="l">Employees</div><div class="n" id="kEmployees">–</div><div class="hint">Team ke kul members</div></div>
@@ -525,6 +501,74 @@ a.emp-link:hover{color:var(--accent-dark);text-decoration:underline}
   </div>
 </div>
 
+<!-- EMPLOYEE DETAIL POPUP — naam par click = sirf usi ki detail, bara popup -->
+<div id="employeeDetailModal" class="modal-overlay hidden" role="dialog"
+     aria-modal="true" aria-labelledby="empDetailName">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div class="detail-head">
+        <div class="detail-person">
+          <div class="avatar" id="empDetailAvatar">–</div>
+          <div>
+            <h2 id="empDetailName">Employee Detail</h2>
+            <div class="muted" id="empDetailMeta"></div>
+          </div>
+        </div>
+        <div class="detail-controls">
+          <div><label for="empDetailMonth">Mahina</label>
+            <input id="empDetailMonth" type="month"></div>
+          <button id="empDetailClose" class="modal-close" type="button"
+                  aria-label="Band karo" title="Band karo (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="empDetailMsg" class="msg"></div>
+    </div>
+
+    <div class="modal-body" id="empDetailBody">
+      <div class="kpis" id="empDetailKpis"></div>
+
+      <div id="empDetailPay"></div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>Roz ke Hours</h2>
+          <div class="card-sub">Is mahine har din kitna approved kaam hua</div>
+          <div id="empDetailDaily" class="muted">Load ho raha hai...</div>
+        </div>
+        <div class="card">
+          <h2>Projects par Waqt</h2>
+          <div class="card-sub">Kis project par kitne ghante lage</div>
+          <div id="empDetailProjects" class="muted">Load ho raha hai...</div>
+          <div id="empDetailActivity"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Attendance — Is Mahine</h2>
+        <div class="card-sub">Kis din clock in/out hua</div>
+        <div id="empDetailAttendance" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card">
+        <h2>Chhuttiyan (Leave)</h2>
+        <div class="card-sub" id="empDetailLeaveSummary"></div>
+        <div id="empDetailLeave" class="muted">Load ho raha hai...</div>
+      </div>
+
+      <div class="card">
+        <div class="shots-head">
+          <div>
+            <h2>Taaza Screenshots</h2>
+            <div class="card-sub" style="margin-bottom:0">Desktop tracker se aayi aakhri screenshots (tasveer par click = bari)</div>
+          </div>
+          <label><input type="checkbox" id="empDetailBlur" checked> Blur rakho (privacy)</label>
+        </div>
+        <div id="empDetailShots" class="muted" style="margin-top:14px">Load ho raha hai...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 'use strict';
 var token = localStorage.getItem('dm_token') || '';
@@ -606,6 +650,7 @@ function showLogin(){
   $('loginView').classList.remove('hidden');
 }
 function logout(){
+  closeEmployeeDetail();
   token = ''; me = null;
   localStorage.removeItem('dm_token'); localStorage.removeItem('dm_user');
   showLogin();
@@ -617,7 +662,7 @@ function loadAll(){
   if(isAdmin()) loadPayroll();
 }
 
-/* Employee detail — naam par click = poori detail */
+/* Employee detail — naam par click = bara popup, sirf usi ki detail */
 var currentDetailUserId = null;
 function empLink(userId, name){
   if(userId == null) return esc(name);
@@ -641,9 +686,20 @@ function openEmployeeDetail(userId){
   var now = new Date();
   if(!$('empDetailMonth').value)
     $('empDetailMonth').value = now.getFullYear() + '-' + pad(now.getMonth()+1);
-  $('employeeDetailSection').classList.remove('hidden');
-  $('employeeDetailSection').scrollIntoView({behavior:'smooth', block:'start'});
+  /* Popup kholo — peeche wala page wahin ruk jaye, scroll na ho */
+  $('employeeDetailModal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  $('empDetailBody').scrollTop = 0;
+  $('empDetailClose').focus();
   loadEmployeeDetail();
+}
+function closeEmployeeDetail(){
+  var modal = $('employeeDetailModal');
+  if(!modal || modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  currentDetailUserId = null;
+  /* Page ki scroll position waisi ki waisi — hum ne usay chhua hi nahi */
 }
 function loadEmployeeDetail(){
   if(currentDetailUserId == null) return;
@@ -702,8 +758,9 @@ function renderEmployeeDetail(d){
     } else {
       $('empDetailPay').innerHTML =
         '<div class="warn-box">Is employee ka <b>rate set nahi</b> hai, ' +
-        'is liye paise nahi ginne gaye. Neeche <a href="#payrollSection">' +
-        'Payroll</a> section mein hourly rate set karo, phir yahan raqam ' +
+        'is liye paise nahi ginne gaye. <a href="#payrollSection" ' +
+        'onclick="closeEmployeeDetail()">Payroll</a> section mein hourly ' +
+        'rate set karo, phir yahan raqam ' +
         'khud aa jayegi.</div>';
     }
   } else $('empDetailPay').innerHTML = '';
@@ -784,12 +841,14 @@ function renderEmployeeDetail(d){
                  $('empDetailBlur').checked,
                  'Abhi is employee ka koi screenshot nahi aaya.');
 }
-$('empDetailBack').onclick = function(){
-  $('employeeDetailSection').classList.add('hidden');
-  currentDetailUserId = null;
-  var el = $('employeesSection');
-  if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
-};
+/* Popup band karne ke teen tareeqay: X button, bahar dhundli jagah, Esc */
+$('empDetailClose').onclick = closeEmployeeDetail;
+$('employeeDetailModal').addEventListener('click', function(e){
+  if(e.target === this) closeEmployeeDetail();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' || e.keyCode === 27) closeEmployeeDetail();
+});
 $('empDetailMonth').addEventListener('change', loadEmployeeDetail);
 $('empDetailBlur').onchange = function(){
   var blur = $('empDetailBlur').checked;
@@ -815,7 +874,7 @@ function loadEmployees(){
     });
     $('employeesTable').innerHTML = html + '</table>' +
       '<p class="muted" style="margin-top:8px">Naam par click karo — ' +
-      'us employee ki poori detail khul jayegi.</p>';
+      'us employee ki poori detail bare popup mein khul jayegi.</p>';
     bindEmpLinks();
   }).catch(function(){ $('employeesTable').textContent = 'Employees load nahi hue.'; });
 }
