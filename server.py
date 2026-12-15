@@ -13,9 +13,14 @@ Endpoints (JSON; all except /health and /api/login need
                                         signed-in user's own dashboard
                                         (Karachi days; own data only)
   GET  /api/employees                  (manager+ see company, else self)
-  GET  /api/employees/<id>/detail?month=YYYY-MM
+  GET  /api/employees/<id>/dashboard?from&to[&format=csv]
+                                        employee popup: same structure as
+                                        /api/my-dashboard for that employee
                                         (manager+ anyone, employee own only;
-                                        rate/amount sirf owner/admin ko)
+                                        pay/rate only for owner/admin)
+  GET  /api/employees/<id>/detail?month=YYYY-MM
+                                        (legacy detail; manager+ anyone,
+                                        employee own only; rate owner/admin)
   POST /api/users                      (owner/admin) create employee
   GET  /api/projects                   POST /api/projects (manager+)
   GET  /api/projects/<id>/tasks        POST /api/projects/<id>/tasks
@@ -252,7 +257,11 @@ body.modal-open{overflow:hidden}
 .detail-controls>div{min-width:160px}
 .detail-controls label{margin-top:0}
 .detail-controls button{margin-top:0}
-#empDetailDaily,#empDetailProjects,#empDetailAttendance,#empDetailLeave{overflow-x:auto}
+#empAttendance,#empLeave{overflow-x:auto}
+.modal-body .my-head{margin-bottom:16px}
+.modal-body .my-grid{margin-bottom:16px}
+.modal-body .my-note{margin-bottom:16px}
+#empPay .warn-box{margin:0 0 16px}
 .daily-chart{display:flex;align-items:flex-end;gap:3px;height:110px;
   border-bottom:1px solid var(--border);padding-top:8px;margin-bottom:14px;overflow-x:auto}
 .daily-chart .col{flex:1 0 14px;display:flex;flex-direction:column;align-items:center;
@@ -800,7 +809,7 @@ tr.weekend-row .pattern-date{color:var(--red);font-weight:700}
   </div>
 </div>
 
-<!-- EMPLOYEE DETAIL POPUP — naam par click = sirf usi ki detail, bara popup -->
+<!-- EMPLOYEE POPUP — same My Dashboard view, for the clicked employee -->
 <div id="employeeDetailModal" class="modal-overlay hidden" role="dialog"
      aria-modal="true" aria-labelledby="empDetailName">
   <div class="modal-box">
@@ -809,49 +818,116 @@ tr.weekend-row .pattern-date{color:var(--red);font-weight:700}
         <div class="detail-person">
           <div class="avatar" id="empDetailAvatar">–</div>
           <div>
-            <h2 id="empDetailName">Employee Detail</h2>
+            <h2 id="empDetailName">Employee Dashboard</h2>
             <div class="muted" id="empDetailMeta"></div>
           </div>
         </div>
-        <div class="detail-controls">
-          <div><label for="empDetailMonth">Month</label>
-            <input id="empDetailMonth" type="month"></div>
-          <button id="empDetailClose" class="modal-close" type="button"
-                  aria-label="Close" title="Close (Esc)">✕</button>
-        </div>
+        <button id="empDetailClose" class="modal-close" type="button"
+                aria-label="Close" title="Close (Esc)">✕</button>
       </div>
       <div id="empDetailMsg" class="msg"></div>
     </div>
 
     <div class="modal-body" id="empDetailBody">
-      <div class="kpis" id="empDetailKpis"></div>
-
-      <div id="empDetailPay"></div>
-
-      <div class="grid">
-        <div class="card">
-          <h2>Daily Hours</h2>
-          <div class="card-sub">Approved work for each day this month</div>
-          <div id="empDetailDaily" class="muted">Loading...</div>
+      <div class="my-head">
+        <div class="my-head-top">
+          <div>
+            <h2 id="empDashboardTitle">Dashboard</h2>
+            <div class="my-sub" id="empDashboardSub">Tracked time and productivity</div>
+          </div>
+          <div class="my-head-actions">
+            <span class="my-tz">(UTC +05:00) Karachi</span>
+            <button type="button" class="my-export" id="empExportBtn">Export</button>
+          </div>
         </div>
-        <div class="card">
-          <h2>Time by Project</h2>
-          <div class="card-sub">Hours spent on each project</div>
-          <div id="empDetailProjects" class="muted">Loading...</div>
-          <div id="empDetailActivity"></div>
+        <div class="my-tabs" id="empTabs" role="tablist" aria-label="Date range">
+          <button type="button" data-emp-range="today" class="active-tab">Today</button>
+          <button type="button" data-emp-range="yesterday">Yesterday</button>
+          <button type="button" data-emp-range="7">Past 7 Days</button>
+          <button type="button" data-emp-range="30">Past 30 Days</button>
+          <button type="button" data-emp-range="custom">Date Range</button>
+          <span class="my-range-label" id="empRangeLabel"></span>
+        </div>
+        <div class="my-range" id="empCustomRange">
+          <div><label for="empFrom">From</label><input id="empFrom" type="date"></div>
+          <div><label for="empTo">To</label><input id="empTo" type="date"></div>
+          <button type="button" id="empRangeApply">Apply</button>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Attendance — This Month</h2>
-        <div class="card-sub">Clock-in/out for each day</div>
-        <div id="empDetailAttendance" class="muted">Loading...</div>
+      <div class="my-kpi-strip" id="empKpis">
+        <div class="my-empty" style="padding:20px">Loading dashboard...</div>
       </div>
 
-      <div class="card">
-        <h2>Leave</h2>
-        <div class="card-sub" id="empDetailLeaveSummary"></div>
-        <div id="empDetailLeave" class="muted">Loading...</div>
+      <div id="empPay"></div>
+
+      <div class="card my-section-gap">
+        <h2>Working Patterns</h2>
+        <div class="card-sub">When this employee worked each day (Karachi time)</div>
+        <div class="my-legend">
+          <span><i class="my-swatch sw-computer"></i>Computer Time</span>
+          <span><i class="my-swatch sw-manual"></i>Manual Time</span>
+          <span><i class="my-swatch sw-leave"></i>Leave Time</span>
+        </div>
+        <div id="empPatterns" class="muted">Loading...</div>
+      </div>
+
+      <div class="my-grid">
+        <div class="card">
+          <h2>Hours Tracked</h2>
+          <div class="card-sub">Dark green is over 9h, light green is under 6h</div>
+          <div id="empHoursChart" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <h2>Productivity</h2>
+          <div class="card-sub">Based on web and app usage</div>
+          <div class="my-legend">
+            <span><i class="my-swatch sw-productive"></i>Productive</span>
+            <span><i class="my-swatch sw-neutral"></i>Neutral</span>
+            <span><i class="my-swatch sw-unproductive"></i>Unproductive</span>
+          </div>
+          <div id="empProductivityChart" class="muted">Loading...</div>
+        </div>
+      </div>
+
+      <div class="my-grid">
+        <div class="card">
+          <h2>Top Used Websites &amp; Apps</h2>
+          <div class="card-sub">Productive websites and apps</div>
+          <div id="empTopApps" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <h2>Top Used Unproductive Websites &amp; Apps</h2>
+          <div class="card-sub">Unproductive websites and apps</div>
+          <div id="empTopUnproductive" class="muted">Loading...</div>
+        </div>
+      </div>
+
+      <div class="my-grid">
+        <div class="card">
+          <h2>Top Projects</h2>
+          <div class="card-sub">Where the tracked time went</div>
+          <div id="empTopProjects" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <h2>Top Tasks</h2>
+          <div class="card-sub">Most worked-on tasks</div>
+          <div id="empTopTasks" class="muted">Loading...</div>
+        </div>
+      </div>
+      <p class="my-note" id="empDashboardNote"></p>
+
+      <div class="my-grid">
+        <div class="card">
+          <h2>Attendance</h2>
+          <div class="card-sub" id="empAttendanceSummary">Clock-in/out in this period</div>
+          <div id="empAttendance" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <h2>Leave</h2>
+          <div class="card-sub" id="empLeaveSummary"></div>
+          <div id="empLeave" class="muted">Loading...</div>
+        </div>
       </div>
 
       <div class="card">
@@ -1058,12 +1134,29 @@ window.addEventListener('hashchange', function(){
   else if(name) showSection(name, false);
 });
 
-/* Employee detail — naam par click = bara popup, sirf usi ki detail */
+/* Employee popup + My Dashboard — one shared dashboard design.
+   Clicking an employee opens the same dashboard view the employee
+   sees, for that employee (pay card only for owner/admin). */
 var currentDetailUserId = null;
+var myRangePreset = 'today';
+var empRangePreset = 'today';
+var myDashboardCache = null;
+var empDashboardCache = null;
+var MY_DASH_IDS = {kpis:'myKpis', patterns:'myPatterns',
+  hours:'myHoursChart', productivity:'myProductivityChart',
+  topApps:'myTopApps', topUnproductive:'myTopUnproductive',
+  topProjects:'myTopProjects', topTasks:'myTopTasks',
+  note:'myDashboardNote'};
+var EMP_DASH_IDS = {kpis:'empKpis', patterns:'empPatterns',
+  hours:'empHoursChart', productivity:'empProductivityChart',
+  topApps:'empTopApps', topUnproductive:'empTopUnproductive',
+  topProjects:'empTopProjects', topTasks:'empTopTasks',
+  note:'empDashboardNote'};
+
 function empLink(userId, name){
   if(userId == null) return esc(name);
   return '<a href="#" class="emp-link" data-emp-detail="' + esc(userId) +
-    '" title="View full details">' + esc(name) + '</a>';
+    '" title="View dashboard">' + esc(name) + '</a>';
 }
 function bindEmpLinks(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-emp-detail]'), function(a){
@@ -1077,217 +1170,54 @@ function initials(name){
   return String(name || '?').split(' ').map(function(w){ return w[0]; })
     .join('').slice(0,2).toUpperCase();
 }
-function openEmployeeDetail(userId){
-  currentDetailUserId = userId;
-  var now = new Date();
-  if(!$('empDetailMonth').value)
-    $('empDetailMonth').value = now.getFullYear() + '-' + pad(now.getMonth()+1);
-  /* Popup kholo — peeche wala page wahin ruk jaye, scroll na ho */
-  $('employeeDetailModal').classList.remove('hidden');
-  document.body.classList.add('modal-open');
-  $('empDetailBody').scrollTop = 0;
-  $('empDetailClose').focus();
-  loadEmployeeDetail();
-}
-function closeEmployeeDetail(){
-  var modal = $('employeeDetailModal');
-  if(!modal || modal.classList.contains('hidden')) return;
-  modal.classList.add('hidden');
-  document.body.classList.remove('modal-open');
-  currentDetailUserId = null;
-  /* Page ki scroll position waisi ki waisi — hum ne usay chhua hi nahi */
-}
-function loadEmployeeDetail(){
-  if(currentDetailUserId == null) return;
-  var month = $('empDetailMonth').value;
-  setMsg('empDetailMsg', 'Loading details...', true);
-  api('/api/employees/' + currentDetailUserId + '/detail?month=' +
-      encodeURIComponent(month)).then(function(r){
-    if(!r.ok){
-      setMsg('empDetailMsg', 'Could not load details: ' +
-        (r.data.error || r.status), false);
-      return;
-    }
-    setMsg('empDetailMsg', '', true);
-    renderEmployeeDetail(r.data);
-  }).catch(function(){
-    setMsg('empDetailMsg', 'Could not reach the server. Please try again.', false);
-  });
-}
-function renderEmployeeDetail(d){
-  var emp = d.employee || {}, s = d.summary || {};
-  $('empDetailAvatar').textContent = initials(emp.name);
-  $('empDetailName').textContent = emp.name || 'Employee';
-  $('empDetailMeta').innerHTML = esc(emp.email || '') +
-    ' &nbsp;<span class="badge ' + esc(emp.role) + '">' + esc(emp.role) +
-    '</span> &nbsp;•&nbsp; ' + esc(d.from) + ' to ' + fmtDate(d.to);
-  var kpis = [
-    ['Total Hours (Month)', Number(s.total_hours || 0).toFixed(2) + 'h',
-     (s.approved_entries || 0) + ' approved entries'],
-    ['Working Days', s.working_days || 0,
-     'Daily average ' + Number(s.avg_hours_per_working_day || 0).toFixed(2) + 'h'],
-    ['Present Days (Attendance)', s.present_days || 0, 'Days with clock-in'],
-    ['Pending Hours', Number(s.pending_hours || 0).toFixed(2) + 'h',
-     (s.pending_entries || 0) + ' entries awaiting approval']
-  ];
-  if(d.leave) kpis.push(['Approved Leave (Month)',
-    (d.leave.month_approved_days || 0) + ' days',
-    'This year: ' + (d.leave.year_approved_days || 0) + ' days • Pending: ' +
-    (d.leave.pending_requests || 0) + ' request']);
-  $('empDetailKpis').innerHTML = kpis.map(function(k){
-    return '<div class="kpi"><div class="l">' + esc(k[0]) +
-      '</div><div class="n teal num">' + esc(k[1]) +
-      '</div><div class="hint">' + esc(k[2]) + '</div></div>';
-  }).join('');
 
-  /* Paise — sirf owner/admin ko API deta hai, baakiyon ko card hi nahi */
-  if(d.pay){
-    if(d.pay.rate_set){
-      $('empDetailPay').innerHTML =
-        '<div class="kpis"><div class="kpi"><div class="l">Hourly Rate</div>' +
-        '<div class="n num">' + fmtMoney(d.pay.hourly_rate, d.pay.currency) +
-        '</div><div class="hint">Per hour</div></div>' +
-        '<div class="kpi"><div class="l">Pay This Month</div>' +
-        '<div class="n teal num">' + fmtMoney(d.pay.amount, d.pay.currency) +
-        '</div><div class="hint">' + Number(d.pay.hours || 0).toFixed(2) +
-        'h x ' + fmtMoney(d.pay.hourly_rate, d.pay.currency) + '</div></div></div>';
-    } else {
-      $('empDetailPay').innerHTML =
-        '<div class="warn-box">No <b>hourly rate is set</b> for this employee, ' +
-        'so pay has not been calculated. <a href="#payroll" ' +
-        'onclick="closeEmployeeDetail()">Payroll</a> section to set the hourly ' +
-        'rate, and the amount will ' +
-        'appear here automatically.</div>';
-    }
-  } else $('empDetailPay').innerHTML = '';
-
-  /* Roz ke hours — chart + table (sirf kaam walay din table mein) */
-  var daily = d.daily || [];
-  var maxDay = Math.max.apply(null, daily.map(function(x){
-    return x.seconds || 0; }).concat([1]));
-  var chart = '<div class="daily-chart">' + daily.map(function(x){
-    var h = Math.max(2, Math.round((x.seconds || 0) / maxDay * 82));
-    return '<div class="col" title="' + fmtDate(x.date) + ': ' +
-      Number(x.hours || 0).toFixed(2) + 'h"><i style="height:' + h +
-      'px"></i><span>' + esc(String(x.date).slice(8)) + '</span></div>';
-  }).join('') + '</div>';
-  var worked = daily.filter(function(x){ return x.seconds > 0; });
-  $('empDetailDaily').innerHTML = chart + (worked.length ?
-    '<table><tr><th>Date</th><th>Hours</th><th></th></tr>' +
-    worked.map(function(x){
-      return '<tr><td>' + fmtDate(x.date) + '</td><td class="num">' +
-        Number(x.hours || 0).toFixed(2) + 'h</td>' +
-        '<td><div class="bar"><i style="width:' +
-        Math.round(x.seconds / maxDay * 100) + '%"></i></div></td></tr>';
-    }).join('') + '</table>'
-    : 'No approved work this month yet.');
-
-  var projects = d.projects || [];
-  var maxProj = Math.max.apply(null, projects.map(function(p){
-    return p.seconds || 0; }).concat([1]));
-  $('empDetailProjects').innerHTML = projects.length ?
-    '<table><tr><th>Project</th><th>Hours</th><th></th></tr>' +
-    projects.map(function(p){
-      return '<tr><td>' + esc(p.name) + '</td><td class="num">' +
-        Number(p.hours || 0).toFixed(2) + 'h</td>' +
-        '<td><div class="bar"><i style="width:' +
-        Math.round(p.seconds / maxProj * 100) + '%"></i></div></td></tr>';
-    }).join('') + '</table>'
-    : 'No approved time on any project this month.';
-
-  /* Activity / productivity — data ho tabhi dikhao */
-  if(d.activity){
-    var act = d.activity, bits = [];
-    if(act.avg_activity_percent != null)
-      bits.push('Average activity: <b>' + esc(act.avg_activity_percent) + '%</b>');
-    if(act.productive_percent != null)
-      bits.push('Productive time: <b>' + esc(act.productive_percent) + '%</b>');
-    var apps = (act.top_apps || []).map(function(a){
-      return '<tr><td>' + esc(a.app_name) + '</td><td class="num">' +
-        Number(a.hours || 0).toFixed(2) + 'h</td></tr>'; }).join('');
-    $('empDetailActivity').innerHTML =
-      '<h2 style="margin-top:20px">Activity / Productivity</h2>' +
-      '<div class="card-sub">From the desktop tracker</div>' +
-      (bits.length ? '<p>' + bits.join(' &nbsp;•&nbsp; ') + '</p>' : '') +
-      (apps ? '<table><tr><th>App</th><th>Time</th></tr>' + apps + '</table>' : '');
-  } else $('empDetailActivity').innerHTML = '';
-
-  var att = d.attendance || [];
-  $('empDetailAttendance').innerHTML = att.length ?
-    '<table><tr><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>' +
-    att.map(function(a){
-      return '<tr><td>' + fmtDate(a.work_date) + '</td><td>' + fmtTime(a.clock_in) +
-        '</td><td>' + fmtTime(a.clock_out) + '</td><td><span class="status-' +
-        esc(a.status) + '">' + esc(a.status) + '</span></td></tr>';
-    }).join('') + '</table>'
-    : 'No attendance record this month.';
-
-  if(d.leave){
-    $('empDetailLeaveSummary').textContent =
-      'Approved this month: ' + (d.leave.month_approved_days || 0) +
-      ' days • Approved this year: ' + (d.leave.year_approved_days || 0) +
-      ' days • Pending: ' + (d.leave.pending_requests || 0) + ' requests (' +
-      (d.leave.pending_days || 0) + ' days)';
-    var reqs = d.leave.requests || [];
-    $('empDetailLeave').innerHTML = reqs.length ? leaveTable(reqs, false) :
-      'No leave requests this year.';
-  }
-
-  renderShotGrid($('empDetailShots'), d.screenshots || [],
-                 $('empDetailBlur').checked,
-                 'No screenshots for this employee yet.');
-}
-/* Popup band karne ke teen tareeqay: X button, bahar dhundli jagah, Esc */
-$('empDetailClose').onclick = closeEmployeeDetail;
-$('employeeDetailModal').addEventListener('click', function(e){
-  if(e.target === this) closeEmployeeDetail();
-});
-document.addEventListener('keydown', function(e){
-  if(e.key === 'Escape' || e.keyCode === 27) closeEmployeeDetail();
-});
-$('empDetailMonth').addEventListener('change', loadEmployeeDetail);
-$('empDetailBlur').onchange = function(){
-  var blur = $('empDetailBlur').checked;
-  Array.prototype.forEach.call(
-    document.querySelectorAll('#empDetailShots .shot'), function(el){
-      el.classList.toggle('blurred', blur);
-    });
-};
-
-/* My Dashboard — employee's own view (DM design, English UI) */
-var myRangePreset = 'today';
-var myDashboardCache = null;
-function myRange(){
+/* Shared date-range tabs: Today / Yesterday / Past 7 / Past 30 / Custom */
+function rangeForPreset(preset, fromId, toId){
   var now = new Date(), today = isoDate(now);
-  if(myRangePreset === 'today') return {from: today, to: today};
-  if(myRangePreset === 'yesterday'){
+  if(preset === 'today') return {from: today, to: today};
+  if(preset === 'yesterday'){
     var y = new Date(now); y.setDate(y.getDate() - 1);
     return {from: isoDate(y), to: isoDate(y)};
   }
-  if(myRangePreset === '7' || myRangePreset === '30'){
+  if(preset === '7' || preset === '30'){
     var start = new Date(now);
-    start.setDate(start.getDate() - (parseInt(myRangePreset, 10) - 1));
+    start.setDate(start.getDate() - (parseInt(preset, 10) - 1));
     return {from: isoDate(start), to: today};
   }
-  var from = $('myFrom').value, to = $('myTo').value;
+  var from = $(fromId).value, to = $(toId).value;
   if(!from || !to || to < from) return null;
   return {from: from, to: to};
 }
-function setMyRangePreset(name){
-  myRangePreset = name;
+function setRangeTabs(tabsId, attr, preset, customId, fromId, toId){
   Array.prototype.forEach.call(
-    document.querySelectorAll('#myTabs [data-my-range]'), function(b){
-      var on = b.getAttribute('data-my-range') === name;
+    document.querySelectorAll('#' + tabsId + ' [data-' + attr + ']'),
+    function(b){
+      var on = b.getAttribute('data-' + attr) === preset;
       b.classList.toggle('active-tab', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-  $('myCustomRange').classList.toggle('open', name === 'custom');
-  if(name === 'custom' && !$('myFrom').value){
+  $(customId).classList.toggle('open', preset === 'custom');
+  if(preset === 'custom' && !$(fromId).value){
     var now = new Date(), start = new Date(now);
     start.setDate(start.getDate() - 6);
-    $('myFrom').value = isoDate(start);
-    $('myTo').value = isoDate(now);
+    $(fromId).value = isoDate(start);
+    $(toId).value = isoDate(now);
   }
+}
+function myRange(){ return rangeForPreset(myRangePreset, 'myFrom', 'myTo'); }
+function empRange(){ return rangeForPreset(empRangePreset, 'empFrom', 'empTo'); }
+function setMyRangePreset(name){
+  myRangePreset = name;
+  setRangeTabs('myTabs', 'my-range', name, 'myCustomRange', 'myFrom', 'myTo');
+}
+function setEmpRangePreset(name){
+  empRangePreset = name;
+  setRangeTabs('empTabs', 'emp-range', name, 'empCustomRange',
+               'empFrom', 'empTo');
+}
+function rangeLabel(range){
+  return fmtDate(range.from) +
+    (range.to === range.from ? '' : ' – ' + fmtDate(range.to));
 }
 function fmtDuration(sec){
   sec = Math.max(0, Math.round(sec || 0));
@@ -1297,32 +1227,7 @@ function fmtDuration(sec){
   if(h) return h + 'h';
   return m + 'm';
 }
-function loadMyDashboard(){
-  var range = myRange();
-  if(!range){
-    setMsg('myDashboardMsg',
-      'Please choose a valid date range — To cannot be before From.', false);
-    return Promise.resolve();
-  }
-  setMsg('myDashboardMsg', '', true);
-  $('myRangeLabel').textContent = fmtDate(range.from) +
-    (range.to === range.from ? '' : ' – ' + fmtDate(range.to));
-  var qs = '?from=' + encodeURIComponent(range.from) +
-           '&to=' + encodeURIComponent(range.to);
-  return api('/api/my-dashboard' + qs).then(function(r){
-    if(!r.ok){
-      setMsg('myDashboardMsg', 'Could not load your dashboard: ' +
-        (r.data.error || r.status), false);
-      return;
-    }
-    myDashboardCache = r.data;
-    renderMyDashboard(r.data);
-  }).catch(function(){
-    setMsg('myDashboardMsg',
-      'Could not reach the server. Please try again.', false);
-  });
-}
-function myAppRows(rows, color){
+function dashAppRows(rows, color){
   if(!rows || !rows.length)
     return '<div class="my-empty">No data for this period yet. ' +
       'App usage from the desktop tracker will appear here.</div>';
@@ -1335,10 +1240,11 @@ function myAppRows(rows, color){
       '<div class="app-time num">' + fmtDuration(a.seconds) + '</div></div>';
   }).join('');
 }
-function renderMyDashboard(d){
+
+/* The one dashboard renderer — My Dashboard and the employee popup
+   both use it, so the two views can never drift apart. */
+function renderDashboardView(d, ids){
   var k = d.kpis || {}, daily = d.daily || [];
-  if(me) $('myDashboardSub').textContent =
-    me.name + ' — your tracked time and productivity';
   var prod = k.productive_percent;
   var kpis = [
     ['Time Tracked', fmtDuration(k.time_tracked_seconds),
@@ -1360,7 +1266,7 @@ function renderMyDashboard(d){
        (k.leave_days === 1 ? ' day' : ' days'),
      'Approved leave in this period', null]
   ];
-  $('myKpis').innerHTML = kpis.map(function(x){
+  $(ids.kpis).innerHTML = kpis.map(function(x){
     return '<div class="my-kpi"><div class="l">' + esc(x[0]) +
       '</div><div class="n num">' + esc(x[1]) + '</div>' +
       (x[3] == null ? '' : '<div class="my-meter"><i style="width:' +
@@ -1368,9 +1274,9 @@ function renderMyDashboard(d){
       '<div class="hint">' + esc(x[2]) + '</div></div>';
   }).join('');
 
-  /* My Working Patterns — 24-hour timeline per day */
+  /* Working Patterns — 24-hour timeline per day */
   var patterns = d.working_patterns || [];
-  $('myPatterns').innerHTML = patterns.length ?
+  $(ids.patterns).innerHTML = patterns.length ?
     '<div class="patterns-wrap"><table class="patterns"><tr><th>Date</th>' +
     '<th>Time Worked</th><th>Start Time</th><th>End Time</th>' +
     '<th>24-Hour Timeline</th></tr>' +
@@ -1380,7 +1286,7 @@ function renderMyDashboard(d){
           var left = s.start_minutes / 1440 * 100;
           var width = Math.max(0.35,
             (s.end_minutes - s.start_minutes) / 1440 * 100);
-          return '<div class="seg ' + esc(s.type) + '" style="left:' + left +
+          return '<div class="seg ' + esc(s.type) + '\" style="left:' + left +
             '%;width:' + width + '%" title="' +
             esc((s.type === 'manual' ? 'Manual Time' : 'Computer Time') +
               ' • ' + (s.project || '') + (s.task ? ' / ' + s.task : '')) +
@@ -1401,7 +1307,7 @@ function renderMyDashboard(d){
   /* Hours Tracked — over 9h dark green, under 6h light green */
   var maxHours = Math.max.apply(null, daily.map(function(x){
     return x.seconds || 0; }).concat([9 * 3600]));
-  $('myHoursChart').innerHTML = daily.length ?
+  $(ids.hours).innerHTML = daily.length ?
     '<div class="my-chart">' + daily.map(function(x){
       var h = Math.max(2, Math.round((x.seconds || 0) / maxHours * 145));
       var cls = x.seconds > 9 * 3600 ? 'bar-over'
@@ -1420,7 +1326,7 @@ function renderMyDashboard(d){
   var hasAppData = daily.some(function(x){
     return (x.productive_seconds || 0) + (x.neutral_seconds || 0) +
       (x.unproductive_seconds || 0) > 0; });
-  $('myProductivityChart').innerHTML = hasAppData ?
+  $(ids.productivity).innerHTML = hasAppData ?
     '<div class="my-chart">' + daily.map(function(x){
       var total = (x.productive_seconds || 0) + (x.neutral_seconds || 0) +
         (x.unproductive_seconds || 0);
@@ -1442,11 +1348,11 @@ function renderMyDashboard(d){
         esc(x.weekday) + '</span></div>';
     }).join('') + '</div>'
     : '<div class="my-empty">No web and app usage yet. Once the desktop ' +
-      'tracker sends app usage, your productivity will appear here.</div>';
+      'tracker sends app usage, productivity will appear here.</div>';
 
-  $('myTopApps').innerHTML = myAppRows(d.top_productive_apps, 'green');
-  $('myTopUnproductive').innerHTML =
-    myAppRows(d.top_unproductive_apps, 'red');
+  $(ids.topApps).innerHTML = dashAppRows(d.top_productive_apps, 'green');
+  $(ids.topUnproductive).innerHTML =
+    dashAppRows(d.top_unproductive_apps, 'red');
 
   /* Top Projects — donut with total in the centre */
   var projects = d.top_projects || [];
@@ -1464,7 +1370,7 @@ function renderMyDashboard(d){
       offset += dash;
       return circle;
     }).join('');
-    $('myTopProjects').innerHTML = '<div class="donut-wrap">' +
+    $(ids.topProjects).innerHTML = '<div class="donut-wrap">' +
       '<div class="donut"><svg width="168" height="168" viewBox="0 0 168 168">' +
       '<circle cx="84" cy="84" r="64" fill="none" stroke="#eef2f6" ' +
       'stroke-width="24"></circle>' + circles + '</svg>' +
@@ -1478,20 +1384,47 @@ function renderMyDashboard(d){
           Number(p.percent || 0).toFixed(1) + '%</div></div>';
       }).join('') + '</div></div>';
   } else {
-    $('myTopProjects').innerHTML =
+    $(ids.topProjects).innerHTML =
       '<div class="my-empty">No project time in this period yet.</div>';
   }
 
   var tasks = d.top_tasks || [];
-  $('myTopTasks').innerHTML = tasks.length ? tasks.map(function(t){
+  $(ids.topTasks).innerHTML = tasks.length ? tasks.map(function(t){
     return '<div class="task-row"><div>' + esc(t.title) +
       '<br><span class="project-tag">' + esc(t.project) + '</span></div>' +
       '<div class="app-time num">' + fmtDuration(t.seconds) + '</div></div>';
   }).join('')
-    : '<div class="my-empty">No tasks in this period yet. Add a task ' +
-      'name when you start the timer and it will appear here.</div>';
+    : '<div class="my-empty">No tasks in this period yet.</div>';
 
-  $('myDashboardNote').textContent = d.classification_note || '';
+  $(ids.note).textContent = d.classification_note || '';
+}
+
+/* My Dashboard — signed-in user's own view */
+function loadMyDashboard(){
+  var range = myRange();
+  if(!range){
+    setMsg('myDashboardMsg',
+      'Please choose a valid date range — To cannot be before From.', false);
+    return Promise.resolve();
+  }
+  setMsg('myDashboardMsg', '', true);
+  $('myRangeLabel').textContent = rangeLabel(range);
+  var qs = '?from=' + encodeURIComponent(range.from) +
+           '&to=' + encodeURIComponent(range.to);
+  return api('/api/my-dashboard' + qs).then(function(r){
+    if(!r.ok){
+      setMsg('myDashboardMsg', 'Could not load your dashboard: ' +
+        (r.data.error || r.status), false);
+      return;
+    }
+    myDashboardCache = r.data;
+    if(me) $('myDashboardSub').textContent =
+      me.name + ' — your tracked time and productivity';
+    renderDashboardView(r.data, MY_DASH_IDS);
+  }).catch(function(){
+    setMsg('myDashboardMsg',
+      'Could not reach the server. Please try again.', false);
+  });
 }
 Array.prototype.forEach.call(
   document.querySelectorAll('#myTabs [data-my-range]'), function(b){
@@ -1511,6 +1444,143 @@ $('myExportBtn').onclick = function(){
     '&to=' + range.to,
     'my-dashboard-' + range.from + '-to-' + range.to + '.csv',
     'myDashboardMsg');
+};
+
+/* Employee popup — same dashboard, for the clicked employee */
+function openEmployeeDetail(userId){
+  currentDetailUserId = userId;
+  setEmpRangePreset(empRangePreset);
+  /* Popup opens on top; the page behind stays exactly where it was */
+  $('employeeDetailModal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  $('empDetailBody').scrollTop = 0;
+  $('empDetailClose').focus();
+  loadEmployeeDetail();
+}
+function closeEmployeeDetail(){
+  var modal = $('employeeDetailModal');
+  if(!modal || modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  currentDetailUserId = null;
+}
+function loadEmployeeDetail(){
+  if(currentDetailUserId == null) return;
+  var range = empRange();
+  if(!range){
+    setMsg('empDetailMsg',
+      'Please choose a valid date range — To cannot be before From.', false);
+    return;
+  }
+  setMsg('empDetailMsg', 'Loading dashboard...', true);
+  $('empRangeLabel').textContent = rangeLabel(range);
+  api('/api/employees/' + currentDetailUserId + '/dashboard?from=' +
+      encodeURIComponent(range.from) + '&to=' +
+      encodeURIComponent(range.to)).then(function(r){
+    if(!r.ok){
+      setMsg('empDetailMsg', 'Could not load dashboard: ' +
+        (r.data.error || r.status), false);
+      return;
+    }
+    setMsg('empDetailMsg', '', true);
+    empDashboardCache = r.data;
+    renderEmployeeDetail(r.data);
+  }).catch(function(){
+    setMsg('empDetailMsg', 'Could not reach the server. Please try again.', false);
+  });
+}
+function renderEmployeeDetail(d){
+  var emp = d.employee || d.user || {};
+  $('empDetailAvatar').textContent = initials(emp.name);
+  $('empDetailName').textContent = emp.name || 'Employee';
+  $('empDetailMeta').innerHTML = esc(emp.email || '') +
+    ' &nbsp;<span class="badge ' + esc(emp.role) + '">' + esc(emp.role) +
+    '</span> &nbsp;•&nbsp; ' + fmtDate(d.from) + ' to ' + fmtDate(d.to);
+  $('empDashboardTitle').textContent =
+    (emp.name ? emp.name + "'s Dashboard" : 'Dashboard');
+  $('empDashboardSub').textContent = 'Tracked time and productivity';
+
+  renderDashboardView(d, EMP_DASH_IDS);
+
+  /* Pay — the API only sends it to owner/admin; no card for managers */
+  if(d.pay){
+    if(d.pay.rate_set){
+      $('empPay').innerHTML =
+        '<div class="kpis"><div class="kpi"><div class="l">Hourly Rate</div>' +
+        '<div class="n num">' + fmtMoney(d.pay.hourly_rate, d.pay.currency) +
+        '</div><div class="hint">Per hour</div></div>' +
+        '<div class="kpi"><div class="l">Pay for Selected Period</div>' +
+        '<div class="n teal num">' + fmtMoney(d.pay.amount, d.pay.currency) +
+        '</div><div class="hint">' + Number(d.pay.hours || 0).toFixed(2) +
+        'h x ' + fmtMoney(d.pay.hourly_rate, d.pay.currency) + '</div></div></div>';
+    } else {
+      $('empPay').innerHTML =
+        '<div class="warn-box">No <b>hourly rate is set</b> for this employee, ' +
+        'so pay has not been calculated. Open the <a href="#payroll" ' +
+        'onclick="closeEmployeeDetail()">Payroll</a> section to set the ' +
+        'hourly rate, and the amount will appear here automatically.</div>';
+    }
+  } else $('empPay').innerHTML = '';
+
+  var att = d.attendance || {};
+  var attRows = att.records || [];
+  $('empAttendanceSummary').textContent =
+    'Present days in this period: ' + (att.present_days || 0);
+  $('empAttendance').innerHTML = attRows.length ?
+    '<table><tr><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>' +
+    attRows.map(function(a){
+      return '<tr><td>' + fmtDate(a.work_date) + '</td><td>' + fmtTime(a.clock_in) +
+        '</td><td>' + fmtTime(a.clock_out) + '</td><td><span class="status-' +
+        esc(a.status) + '">' + esc(a.status) + '</span></td></tr>';
+    }).join('') + '</table>'
+    : 'No attendance record in this period.';
+
+  var leave = d.leave || {};
+  $('empLeaveSummary').textContent =
+    'Approved in this period: ' + (leave.approved_days || 0) +
+    ' days • Pending: ' + (leave.pending_requests || 0) + ' requests (' +
+    (leave.pending_days || 0) + ' days)';
+  var reqs = leave.requests || [];
+  $('empLeave').innerHTML = reqs.length ? leaveTable(reqs, false) :
+    'No leave requests in this period.';
+
+  renderShotGrid($('empDetailShots'), d.screenshots || [],
+                 $('empDetailBlur').checked,
+                 'No screenshots for this employee yet.');
+}
+/* Close the popup three ways: X button, blurred backdrop, Esc */
+$('empDetailClose').onclick = closeEmployeeDetail;
+$('employeeDetailModal').addEventListener('click', function(e){
+  if(e.target === this) closeEmployeeDetail();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' || e.keyCode === 27) closeEmployeeDetail();
+});
+Array.prototype.forEach.call(
+  document.querySelectorAll('#empTabs [data-emp-range]'), function(b){
+    b.onclick = function(){
+      setEmpRangePreset(b.getAttribute('data-emp-range'));
+      if(empRangePreset !== 'custom') loadEmployeeDetail();
+    };
+  });
+$('empRangeApply').onclick = loadEmployeeDetail;
+$('empExportBtn').onclick = function(){
+  var range = empRange();
+  if(currentDetailUserId == null || !range){
+    setMsg('empDetailMsg', 'Please choose a valid date range.', false);
+    return;
+  }
+  downloadReportCsv('/api/employees/' + currentDetailUserId +
+    '/dashboard?format=csv&from=' + range.from + '&to=' + range.to,
+    'employee-dashboard-' + range.from + '-to-' + range.to + '.csv',
+    'empDetailMsg');
+};
+$('empDetailBlur').onchange = function(){
+  var blur = $('empDetailBlur').checked;
+  Array.prototype.forEach.call(
+    document.querySelectorAll('#empDetailShots .shot'), function(el){
+      el.classList.toggle('blurred', blur);
+    });
 };
 
 function loadEmployees(){
@@ -3753,6 +3823,90 @@ def my_dashboard(db, company_id, uid, d_from, d_to):
     }
 
 
+def employee_dashboard(db, company_id, viewer_role, target_id, d_from, d_to):
+    """Employee popup data: exactly the My Dashboard structure for the
+    clicked employee, plus attendance, leave requests, latest
+    screenshots, and pay (owner/admin only — a manager's response
+    never contains hourly_rate or any pay figure).
+    Returns dict, or None if the employee is not in this company."""
+    report = my_dashboard(db, company_id, target_id, d_from, d_to)
+    if report is None:
+        return None
+    report["employee"] = report["user"]
+
+    attendance = db.query(
+        "SELECT work_date, clock_in, clock_out, status FROM attendance"
+        " WHERE user_id=%s AND work_date >= %s AND work_date <= %s"
+        " ORDER BY work_date",
+        (target_id, d_from.isoformat(), d_to.isoformat()))
+    att_list, present_days = [], 0
+    for a in attendance:
+        wd = _as_date(a.get("work_date"))
+        att_list.append({
+            "work_date": wd.isoformat() if wd else str(a.get("work_date")),
+            "clock_in": a.get("clock_in"), "clock_out": a.get("clock_out"),
+            "status": a.get("status")})
+        if a.get("clock_in") or a.get("status") in ("present", "late"):
+            present_days += 1
+    report["attendance"] = {"present_days": present_days,
+                            "records": att_list}
+
+    ensure_leave_schema(db)
+    leave_rows = db.query(
+        "SELECT lr.id, lr.user_id, lr.start_date, lr.end_date,"
+        " lr.leave_type, lr.reason, lr.status, lr.decided_by,"
+        " d.name AS decided_by_name, lr.decision_note, lr.decided_at,"
+        " lr.created_at FROM leave_requests lr"
+        " LEFT JOIN users d ON d.id = lr.decided_by"
+        " WHERE lr.user_id=%s AND lr.end_date >= %s AND lr.start_date <= %s"
+        " ORDER BY lr.start_date DESC, lr.id DESC LIMIT 200",
+        (target_id, d_from.isoformat(), d_to.isoformat()))
+    leave_list = []
+    pending_requests = pending_days = 0
+    for r in leave_rows:
+        leave_list.append(leave_row_out(r))
+        if r.get("status") == "pending":
+            start, end = _as_date(r.get("start_date")), _as_date(r.get("end_date"))
+            pending_requests += 1
+            if start and end:
+                pending_days += _overlap_days(start, end, d_from, d_to)
+    report["leave"] = {
+        "approved_days": report["kpis"]["leave_days"],
+        "pending_requests": pending_requests,
+        "pending_days": pending_days,
+        "requests": leave_list,
+    }
+
+    ensure_screenshot_schema(db)
+    shots = db.query(
+        "SELECT s.id, s.user_id, s.taken_at, s.activity_percent,"
+        " s.blurred, s.project, s.task, s.image_data AS image_base64"
+        " FROM screenshots s WHERE s.user_id=%s"
+        " ORDER BY s.taken_at DESC, s.id DESC LIMIT 12",
+        (target_id,))
+    for shot in shots:
+        shot["name"] = report["user"]["name"]
+    report["screenshots"] = shots
+
+    if viewer_role in ADMIN_ROLES:
+        ensure_payroll_schema(db)
+        emp = db.query_one(
+            "SELECT COALESCE(hourly_rate, 0) AS hourly_rate,"
+            " COALESCE(currency, 'PKR') AS currency"
+            " FROM users WHERE id=%s AND company_id=%s",
+            (target_id, company_id))
+        rate = float((emp or {}).get("hourly_rate") or 0)
+        hours = report["kpis"]["time_tracked_seconds"] / 3600.0
+        report["pay"] = {
+            "hourly_rate": round(rate, 2),
+            "currency": clean_currency((emp or {}).get("currency")) or "PKR",
+            "rate_set": rate > 0,
+            "hours": round(hours, 2),
+            "amount": round(hours * rate, 2),
+        }
+    return report
+
+
 def my_dashboard_csv(report):
     k = report["kpis"]
     rows = [
@@ -3771,6 +3925,16 @@ def my_dashboard_csv(report):
         ["Average Activity %",
          "" if k["avg_activity_percent"] is None
          else "%.1f" % k["avg_activity_percent"]],
+    ]
+    if report.get("pay"):
+        pay = report["pay"]
+        rows += [
+            ["Hourly Rate (%s)" % pay["currency"],
+             "%.2f" % pay["hourly_rate"]],
+            ["Pay for Selected Period (%s)" % pay["currency"],
+             "%.2f" % pay["amount"]],
+        ]
+    rows += [
         [],
         ["Date", "Time Worked (hours)", "Start Time", "End Time",
          "Manual (hours)", "Leave"],
@@ -3965,6 +4129,26 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "Employee not found"})
                 detail["month"] = rng[2]
                 return self._send(200, detail)
+
+            m = re.match(r"^/api/employees/(\d+)/dashboard$", path)
+            if m and method == "GET":
+                target_id = int(m.group(1))
+                if role not in MANAGER_ROLES and target_id != uid:
+                    return self._send(403, {"error": "Employees can only view their own"
+                                                     " dashboard"})
+                rng, err = parse_my_dashboard_range(q)
+                if err:
+                    return self._send(400, {"error": err})
+                report = employee_dashboard(db, cid, role, target_id,
+                                            rng[0], rng[1])
+                if report is None:
+                    return self._send(404, {"error": "Employee not found"})
+                if (q.get("format") or "").lower() == "csv":
+                    return self._send_csv(
+                        "employee-dashboard-%s-to-%s.csv"
+                        % (report["from"], report["to"]),
+                        my_dashboard_csv(report))
+                return self._send(200, report)
 
             if path == "/api/users" and method == "POST":
                 if role not in ADMIN_ROLES:
