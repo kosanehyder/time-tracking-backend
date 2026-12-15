@@ -109,6 +109,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "service": "time-tracking-backend"})
             if path == "/api/login" and method == "POST":
                 return self.login(body)
+            if path == "/api/setup" and method == "POST":
+                # One-time first owner creation; locked once any user exists.
+                db = get_db()
+                existing = db.query_one("SELECT COUNT(*) AS n FROM users", ())
+                if existing and int(existing["n"]) > 0:
+                    return self._send(403, {"error": "setup already done"})
+                if not body.get("email") or not body.get("password"):
+                    return self._send(400, {"error": "email and password required"})
+                comp = db.query_one(
+                    "INSERT INTO companies (name) VALUES (%s) RETURNING id",
+                    (body.get("company", "My Company"),))
+                row = db.query_one(
+                    "INSERT INTO users (company_id, name, email, password_hash, role)"
+                    " VALUES (%s,%s,%s,%s,'owner') RETURNING id, email, role",
+                    (comp["id"], body.get("name", ""), body["email"].lower(),
+                     auth.hash_password(body["password"])))
+                return self._send(201, {"user": row, "company_id": comp["id"]})
             user = self._user()
             if not user:
                 return self._send(401, {"error": "login required"})
