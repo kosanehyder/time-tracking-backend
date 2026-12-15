@@ -101,7 +101,8 @@ nav.main{margin-top:30px;display:flex;flex-direction:column;gap:4px}
 nav.main a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
   color:#c7d8e6;font-size:14px;font-weight:500}
 nav.main a:hover{background:rgba(255,255,255,.07);color:#fff}
-nav.main a.active{background:rgba(20,184,166,.18);color:#5eead4}
+nav.main a.active{background:rgba(20,184,166,.24);color:#fff;font-weight:650;
+  box-shadow:inset 3px 0 0 #2dd4bf}
 nav.main .ico{width:18px;text-align:center;flex:0 0 18px;font-size:15px}
 .sidebar .spacer{flex:1}
 .user-card{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);
@@ -121,7 +122,12 @@ main.content{flex:1;min-width:0;padding:26px 28px 48px;max-width:1240px;margin:0
 .mobile-nav{display:none;flex-wrap:wrap;gap:6px;margin-bottom:16px}
 .mobile-nav a{padding:7px 13px;border-radius:999px;border:1px solid var(--border);
   background:var(--surface);color:var(--dim);font-size:13px;font-weight:500}
-.mobile-nav a.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.mobile-nav a.active{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:650}
+/* Section navigation — ek waqt mein sirf ek section, lamba scroll nahi */
+.page-section{display:none}
+.page-section.active-section{display:block;animation:sectionIn .16s ease-out}
+@keyframes sectionIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.summary-link{display:inline-block;margin-top:12px;font-weight:650;font-size:13.5px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
   box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
 .card h2{font-size:15px;font-weight:650;margin:0}
@@ -286,16 +292,16 @@ body.modal-open{overflow:hidden}
       <div class="logo"><div class="mark">DM</div>
         <div><h1>DM Time Tracking</h1><div class="sub">Employee time tracking</div></div></div>
       <nav class="main" aria-label="Main">
-        <a href="#overview" class="active"><span class="ico">▦</span> Dashboard</a>
-        <a href="#timerSection"><span class="ico">◷</span> Mera Timer</a>
-        <a href="#attendanceSection"><span class="ico">✓</span> Attendance</a>
-        <a href="#reportSection"><span class="ico">▥</span> Hours Report</a>
-        <a href="#approvalsCard"><span class="ico">☑</span> Approvals</a>
-        <a href="#leaveSection"><span class="ico">✈</span> Leave</a>
-        <a href="#screenshotsSection"><span class="ico">▣</span> Screenshots</a>
-        <a href="#employeesSection"><span class="ico">◉</span> Employees</a>
-        <a href="#projectsSection"><span class="ico">▤</span> Projects</a>
-        <a href="#payrollSection" id="payrollNav" class="hidden"><span class="ico">₨</span> Payroll</a>
+        <a href="#dashboard" data-nav="dashboard" class="active"><span class="ico">▦</span> Dashboard</a>
+        <a href="#timer" data-nav="timer"><span class="ico">◷</span> Mera Timer</a>
+        <a href="#attendance" data-nav="attendance"><span class="ico">✓</span> Attendance</a>
+        <a href="#reports" data-nav="reports"><span class="ico">▥</span> Hours Report</a>
+        <a href="#approvals" data-nav="approvals" id="approvalsNav" class="hidden"><span class="ico">☑</span> Approvals</a>
+        <a href="#leave" data-nav="leave"><span class="ico">✈</span> Leave</a>
+        <a href="#screenshots" data-nav="screenshots"><span class="ico">▣</span> Screenshots</a>
+        <a href="#employees" data-nav="employees"><span class="ico">◉</span> Employees</a>
+        <a href="#projects" data-nav="projects"><span class="ico">▤</span> Projects</a>
+        <a href="#payroll" data-nav="payroll" id="payrollNav" class="hidden"><span class="ico">₨</span> Payroll</a>
       </nav>
       <div class="spacer"></div>
       <div class="user-card">
@@ -308,26 +314,29 @@ body.modal-open{overflow:hidden}
       </div>
     </aside>
 
-    <main class="content" id="overview">
+    <main class="content">
       <div class="topbar">
         <div>
-          <h2>Dashboard</h2>
+          <h2 id="pageTitle">Dashboard</h2>
           <div class="sub" id="todayLine"></div>
         </div>
       </div>
 
       <nav class="mobile-nav" aria-label="Main">
-        <a href="#overview" class="active">Dashboard</a>
-        <a href="#timerSection">Timer</a>
-        <a href="#attendanceSection">Attendance</a>
-        <a href="#reportSection">Report</a>
-        <a href="#leaveSection">Leave</a>
-        <a href="#employeesSection">Employees</a>
-        <a href="#projectsSection">Projects</a>
-        <a href="#screenshotsSection">Screenshots</a>
-        <a href="#payrollSection" id="payrollNavMobile" class="hidden">Payroll</a>
+        <a href="#dashboard" data-nav="dashboard" class="active">Dashboard</a>
+        <a href="#timer" data-nav="timer">Timer</a>
+        <a href="#attendance" data-nav="attendance">Attendance</a>
+        <a href="#reports" data-nav="reports">Report</a>
+        <a href="#approvals" data-nav="approvals" id="approvalsNavMobile" class="hidden">Approvals</a>
+        <a href="#leave" data-nav="leave">Leave</a>
+        <a href="#screenshots" data-nav="screenshots">Screenshots</a>
+        <a href="#employees" data-nav="employees">Employees</a>
+        <a href="#projects" data-nav="projects">Projects</a>
+        <a href="#payroll" data-nav="payroll" id="payrollNavMobile" class="hidden">Payroll</a>
       </nav>
 
+      <!-- DASHBOARD — sirf overview: KPI + mukhtasar jhalak -->
+      <section class="page-section active-section" id="section-dashboard" data-section="dashboard">
       <div class="kpis">
         <div class="kpi"><div class="l">Employees</div><div class="n" id="kEmployees">–</div><div class="hint">Team ke kul members</div></div>
         <div class="kpi"><div class="l">Projects</div><div class="n" id="kProjects">–</div><div class="hint">Active projects</div></div>
@@ -336,6 +345,30 @@ body.modal-open{overflow:hidden}
         <div class="kpi"><div class="l">Pending Approvals</div><div class="n" id="kPending">–</div><div class="hint">Manual entries</div></div>
       </div>
 
+      <div class="grid">
+        <div class="card">
+          <h2>Aaj ki Attendance</h2>
+          <div class="card-sub">Kaun clock-in hai — mukhtasar jhalak</div>
+          <div id="overviewAttendance" class="muted">Load ho raha hai...</div>
+          <a class="summary-link" href="#attendance">Poori attendance dekho →</a>
+        </div>
+        <div class="card hidden" id="overviewApprovalsCard">
+          <h2>Pending Approvals</h2>
+          <div class="card-sub">Manual entries jin ka faisla baaki hai</div>
+          <div id="overviewApprovals" class="muted">Load ho raha hai...</div>
+          <a class="summary-link" href="#approvals">Approvals kholo →</a>
+        </div>
+        <div class="card">
+          <h2>Hours Report — Khulasa</h2>
+          <div class="card-sub">Is haftay sab se zyada kaam karne walay</div>
+          <div id="overviewReport" class="muted">Load ho raha hai...</div>
+          <a class="summary-link" href="#reports">Poori report dekho →</a>
+        </div>
+      </div>
+      </section>
+
+      <!-- MERA TIMER + MANUAL ENTRY -->
+      <section class="page-section" id="section-timer" data-section="timer">
       <div class="grid">
         <div class="card timer-card" id="timerSection">
           <h2>Mera Timer</h2>
@@ -364,7 +397,11 @@ body.modal-open{overflow:hidden}
           <button id="manualBtn">Entry bhejo (approval ke liye)</button>
           <div id="manualMsg" class="msg"></div>
         </div>
+      </div>
+      </section>
 
+      <!-- ATTENDANCE -->
+      <section class="page-section" id="section-attendance" data-section="attendance">
         <div class="card" id="attendanceSection">
           <h2>Aaj ki Attendance</h2>
           <div class="card-sub">Kaun clock-in hai, kaun nahi</div>
@@ -375,20 +412,28 @@ body.modal-open{overflow:hidden}
           </div>
           <div id="attMsg" class="msg"></div>
         </div>
-      </div>
+      </section>
 
+      <!-- HOURS REPORT -->
+      <section class="page-section" id="section-reports" data-section="reports">
       <div class="card" id="reportSection">
         <h2>Hours Report — Aaj aur Is Haftay</h2>
         <div class="card-sub">Har employee ke approved hours</div>
         <div id="reportTable" class="muted">Load ho raha hai...</div>
       </div>
+      </section>
 
+      <!-- APPROVALS -->
+      <section class="page-section" id="section-approvals" data-section="approvals">
       <div class="card hidden" id="approvalsCard">
         <h2>Pending Approvals</h2>
         <div class="card-sub">Manual time entries jin ka faisla baaki hai</div>
         <div id="approvalsList" class="muted">Load ho raha hai...</div>
       </div>
+      </section>
 
+      <!-- LEAVE -->
+      <section class="page-section" id="section-leave" data-section="leave">
       <div class="card" id="leaveSection">
         <h2>Leave (Chhutti)</h2>
         <div class="card-sub">Chhutti ki request bhejo — manager approve karega</div>
@@ -421,8 +466,10 @@ body.modal-open{overflow:hidden}
         <h2 style="margin-top:24px">Aane Wali Approved Chhuttiyan</h2>
         <div id="upcomingLeaveList" class="muted">Load ho raha hai...</div>
       </div>
+      </section>
 
-      <div class="grid">
+      <!-- EMPLOYEES -->
+      <section class="page-section" id="section-employees" data-section="employees">
         <div class="card" id="employeesSection">
           <h2>Employees</h2>
           <div class="card-sub">Team ke tamam members</div>
@@ -441,7 +488,10 @@ body.modal-open{overflow:hidden}
             <div id="nuMsg" class="msg"></div>
           </div>
         </div>
+      </section>
 
+      <!-- PROJECTS -->
+      <section class="page-section" id="section-projects" data-section="projects">
         <div class="card" id="projectsSection">
           <h2>Projects</h2>
           <div class="card-sub">Projects aur un ke tasks</div>
@@ -456,8 +506,10 @@ body.modal-open{overflow:hidden}
           </div>
           <div id="tasksBox"></div>
         </div>
-      </div>
+      </section>
 
+      <!-- PAYROLL (sirf owner/admin) -->
+      <section class="page-section" id="section-payroll" data-section="payroll">
       <div class="card hidden" id="payrollSection">
         <h2>Payroll</h2>
         <div class="card-sub">Sirf owner/admin ke liye — approved hours x hourly rate = banti hui raqam</div>
@@ -483,7 +535,10 @@ body.modal-open{overflow:hidden}
         <div id="payrollReportTable" class="muted">Report load ho rahi hai...</div>
         <div id="payrollMsg" class="msg"></div>
       </div>
+      </section>
 
+      <!-- SCREENSHOTS -->
+      <section class="page-section" id="section-screenshots" data-section="screenshots">
       <div class="card" id="screenshotsSection">
         <div class="shots-head">
           <div>
@@ -494,6 +549,7 @@ body.modal-open{overflow:hidden}
         </div>
         <div id="screenshotsGrid" class="muted" style="margin-top:14px">Load ho raha hai...</div>
       </div>
+      </section>
 
       <p class="footer-note">DM Time Tracking — data asal database (Neon) se aa raha hai.
       Free server so jata hai, pehli request slow ho sakti hai.</p>
@@ -637,12 +693,18 @@ function showApp(){
   var manager = me && ['owner','admin','manager'].indexOf(me.role) >= 0;
   var admin = me && ['owner','admin'].indexOf(me.role) >= 0;
   $('approvalsCard').classList.toggle('hidden', !manager);
+  $('approvalsNav').classList.toggle('hidden', !manager);
+  $('approvalsNavMobile').classList.toggle('hidden', !manager);
+  $('overviewApprovalsCard').classList.toggle('hidden', !manager);
   $('addProjectBox').classList.toggle('hidden', !manager);
   $('addUserBox').classList.toggle('hidden', !admin);
   $('payrollSection').classList.toggle('hidden', !admin);
   $('payrollNav').classList.toggle('hidden', !admin);
   $('payrollNavMobile').classList.toggle('hidden', !admin);
   restoreTimer();
+  /* Hash (#payroll waghera) ya aakhri section — refresh par wohi khule */
+  showSection(sectionFromHash() ||
+    localStorage.getItem('dm_section') || 'dashboard', false);
   loadAll();
 }
 function showLogin(){
@@ -661,6 +723,88 @@ function loadAll(){
   loadScreenshots(); loadLeave();
   if(isAdmin()) loadPayroll();
 }
+
+/* Section navigation — sidebar click = sirf woh section, scroll nahi.
+   Hash routing: #dashboard #timer #attendance #reports #approvals
+   #leave #screenshots #employees #projects #payroll */
+var SECTION_TITLES = {
+  dashboard:'Dashboard', timer:'Mera Timer', attendance:'Attendance',
+  reports:'Hours Report', approvals:'Approvals', leave:'Leave (Chhutti)',
+  screenshots:'Screenshots', employees:'Employees', projects:'Projects',
+  payroll:'Payroll'
+};
+/* Puranay anchor links bhi chalein */
+var LEGACY_HASH = {
+  overview:'dashboard', timerSection:'timer',
+  attendanceSection:'attendance', reportSection:'reports',
+  approvalsCard:'approvals', leaveSection:'leave',
+  screenshotsSection:'screenshots', employeesSection:'employees',
+  projectsSection:'projects', payrollSection:'payroll'
+};
+var currentSection = 'dashboard';
+function sectionFromHash(){
+  var h = String(window.location.hash || '').replace(/^#/, '');
+  if(SECTION_TITLES[h]) return h;
+  if(LEGACY_HASH[h]) return LEGACY_HASH[h];
+  return null;
+}
+function sectionAllowed(name){
+  if(name === 'payroll') return isAdmin();
+  if(name === 'approvals') return isManager();
+  return true;
+}
+function refreshSection(name){
+  /* Section badalte hi us ka data taaza — sirf wohi loader, slow nahi */
+  if(name === 'dashboard'){ loadReport(); loadAttendance(); loadApprovals(); }
+  else if(name === 'timer'){ loadProjects(); }
+  else if(name === 'attendance'){ loadAttendance(); }
+  else if(name === 'reports'){ loadReport(); }
+  else if(name === 'approvals'){ loadApprovals(); }
+  else if(name === 'leave'){ loadLeave(); }
+  else if(name === 'screenshots'){ loadScreenshots(); }
+  else if(name === 'employees'){ loadEmployees(); }
+  else if(name === 'projects'){ loadProjects(); }
+  else if(name === 'payroll' && isAdmin()){ loadPayroll(); }
+}
+function showSection(name, refresh){
+  if(!SECTION_TITLES[name] || !sectionAllowed(name)) name = 'dashboard';
+  currentSection = name;
+  Array.prototype.forEach.call(
+    document.querySelectorAll('.page-section'), function(el){
+      el.classList.toggle('active-section',
+        el.getAttribute('data-section') === name);
+    });
+  /* Sidebar + mobile nav — khula section highlight */
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-nav]'), function(a){
+      var on = a.getAttribute('data-nav') === name;
+      a.classList.toggle('active', on);
+      if(on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  $('pageTitle').textContent = SECTION_TITLES[name];
+  localStorage.setItem('dm_section', name);
+  if(window.location.hash !== '#' + name){
+    if(window.history && history.replaceState)
+      history.replaceState(null, '', '#' + name);
+    else window.location.hash = name;
+  }
+  window.scrollTo(0, 0);
+  if(refresh) refreshSection(name);
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-nav]'), function(a){
+  a.addEventListener('click', function(e){
+    e.preventDefault();
+    showSection(a.getAttribute('data-nav'), true);
+  });
+});
+window.addEventListener('hashchange', function(){
+  /* Summary card links, modal ka Payroll link, back/forward button */
+  if($('appView').classList.contains('hidden')) return;
+  var name = sectionFromHash();
+  if(name && name !== currentSection) showSection(name, true);
+  else if(name) showSection(name, false);
+});
 
 /* Employee detail — naam par click = bara popup, sirf usi ki detail */
 var currentDetailUserId = null;
@@ -758,7 +902,7 @@ function renderEmployeeDetail(d){
     } else {
       $('empDetailPay').innerHTML =
         '<div class="warn-box">Is employee ka <b>rate set nahi</b> hai, ' +
-        'is liye paise nahi ginne gaye. <a href="#payrollSection" ' +
+        'is liye paise nahi ginne gaye. <a href="#payroll" ' +
         'onclick="closeEmployeeDetail()">Payroll</a> section mein hourly ' +
         'rate set karo, phir yahan raqam ' +
         'khud aa jayegi.</div>';
@@ -947,7 +1091,16 @@ function loadReport(){
     $('kWeek').textContent = fmtHours(weekTotal);
     var list = Object.keys(perUser).map(function(k){ return perUser[k]; })
       .sort(function(a,b){ return b.week - a.week; });
-    if(!list.length){ $('reportTable').textContent = 'Is haftay abhi koi approved time nahi.'; return; }
+    if(!list.length){
+      $('reportTable').textContent = 'Is haftay abhi koi approved time nahi.';
+      $('overviewReport').textContent = 'Is haftay abhi koi approved time nahi.';
+      return;
+    }
+    $('overviewReport').innerHTML = '<table><tr><th>Employee</th><th>Aaj</th>' +
+      '<th>Is haftay</th></tr>' + list.slice(0, 5).map(function(u){
+        return '<tr><td>' + empLink(u.id, u.name) + '</td><td>' +
+          fmtHours(u.today) + '</td><td>' + fmtHours(u.week) + '</td></tr>';
+      }).join('') + '</table>';
     var max = Math.max.apply(null, list.map(function(u){ return u.week; }).concat([1]));
     var html = '<table><tr><th>Employee</th><th>Aaj</th><th>Is haftay</th><th></th></tr>';
     list.forEach(function(u){
@@ -957,7 +1110,10 @@ function loadReport(){
     });
     $('reportTable').innerHTML = html + '</table>';
     bindEmpLinks();
-  }).catch(function(){ $('reportTable').textContent = 'Report load nahi hui.'; });
+  }).catch(function(){
+    $('reportTable').textContent = 'Report load nahi hui.';
+    $('overviewReport').textContent = 'Report load nahi hui.';
+  });
 }
 
 function loadApprovals(){
@@ -966,6 +1122,13 @@ function loadApprovals(){
     if(!r.ok) return;
     var rows = r.data.pending || [];
     $('kPending').textContent = rows.length;
+    $('overviewApprovals').innerHTML = rows.length ?
+      '<p style="margin:0"><b>' + rows.length + '</b> manual ' +
+      (rows.length === 1 ? 'entry' : 'entries') +
+      ' faislay ke intezaar mein hai — ' +
+      rows.slice(0, 3).map(function(row){ return esc(row.name); }).join(', ') +
+      (rows.length > 3 ? ' aur baaki' : '') + '.</p>' :
+      'Koi pending entry nahi. Sab approve hai.';
     if(!rows.length){ $('approvalsList').textContent = 'Koi pending entry nahi. Sab approve hai.'; return; }
     var html = '<table><tr><th>Employee</th><th>Tareekh</th><th>Hours</th><th>Note</th><th></th></tr>';
     rows.forEach(function(row){
@@ -1110,7 +1273,19 @@ function loadAttendance(){
   return api('/api/attendance?date=' + isoDate(new Date())).then(function(r){
     if(!r.ok) return;
     var rows = r.data.attendance || [];
-    if(!rows.length){ $('attendanceList').textContent = 'Aaj abhi kisi ne clock-in nahi kiya.'; return; }
+    if(!rows.length){
+      $('attendanceList').textContent = 'Aaj abhi kisi ne clock-in nahi kiya.';
+      $('overviewAttendance').textContent = 'Aaj abhi kisi ne clock-in nahi kiya.';
+      return;
+    }
+    var present = rows.filter(function(a){ return a.clock_in; });
+    $('overviewAttendance').innerHTML =
+      '<p style="margin:0 0 8px"><b>' + present.length + '</b> employees aaj hazir hain.</p>' +
+      present.slice(0, 5).map(function(a){
+        return '<div><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
+          '"></span>' + empLink(a.user_id, a.name || ('User ' + a.user_id)) +
+          ' <span class="muted">' + fmtTime(a.clock_in) + ' se</span></div>';
+      }).join('');
     var html = '<table><tr><th>Employee</th><th>Clock In</th><th>Clock Out</th><th>Status</th></tr>';
     rows.forEach(function(a){
       html += '<tr><td><span class="pill' + (a.clock_in && !a.clock_out ? ' on' : '') +
